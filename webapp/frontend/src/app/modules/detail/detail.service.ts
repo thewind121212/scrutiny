@@ -4,6 +4,7 @@ import {BehaviorSubject, Observable} from 'rxjs';
 import {map, tap} from 'rxjs/operators';
 import {getBasePath} from 'app/app.routing';
 import {DeviceDetailsResponseWrapper} from 'app/core/models/device-details-response-wrapper';
+import {DeviceIOModel, DeviceIOResponseWrapper} from 'app/core/models/disk-io-model';
 
 @Injectable({
     providedIn: 'root'
@@ -56,6 +57,12 @@ export class DetailService {
             tap((response: DeviceDetailsResponseWrapper) => {
                 this._data.next(response);
             })
+        );
+    }
+
+    getDeviceIOData(scrutiny_uuid: string): Observable<DeviceIOModel | null> {
+        return this._httpClient.get<DeviceIOResponseWrapper>(getBasePath() + `/api/device/${scrutiny_uuid}/io`).pipe(
+            map((response: DeviceIOResponseWrapper) => response?.data?.io || null)
         );
     }
 }

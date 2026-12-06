@@ -1,3 +1,4 @@
+import {ChangeDetectorRef} from '@angular/core';
 import {MatDialog} from '@angular/material/dialog';
 import {Router} from '@angular/router';
 import {DashboardComponent} from './dashboard.component';
@@ -18,10 +19,11 @@ describe('DashboardComponent', () => {
 
     beforeEach(() => {
         component = new DashboardComponent(
-            jasmine.createSpyObj('DashboardService', ['getSummaryData', 'getSummaryTempData']) as DashboardService,
+            jasmine.createSpyObj('DashboardService', ['getSummaryData', 'getSummaryTempData', 'getSummaryIOData']) as DashboardService,
             jasmine.createSpyObj('ScrutinyConfigService', ['config']) as ScrutinyConfigService,
             jasmine.createSpyObj('MatDialog', ['open']) as MatDialog,
             jasmine.createSpyObj('Router', ['navigate']) as Router,
+            jasmine.createSpyObj('ChangeDetectorRef', ['markForCheck']) as ChangeDetectorRef,
         );
     });
 

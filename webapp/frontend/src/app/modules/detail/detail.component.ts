@@ -1,22 +1,24 @@
 import humanizeDuration from 'humanize-duration';
 import {AfterViewInit, Component, Inject, LOCALE_ID, OnDestroy, OnInit, ViewChild} from '@angular/core';
-import {ApexOptions} from 'ng-apexcharts';
+import {ApexOptions, ChartComponent} from 'ng-apexcharts';
 import {AppConfig} from 'app/core/config/app.config';
 import {DetailService} from './detail.service';
 import {DetailSettingsComponent} from 'app/layout/common/detail-settings/detail-settings.component';
 import {MatDialog} from '@angular/material/dialog';
 import {MatSort} from '@angular/material/sort';
 import {MatTableDataSource} from '@angular/material/table';
-import {Subject} from 'rxjs';
+import {of, Subject, timer} from 'rxjs';
 import {ScrutinyConfigService} from 'app/core/config/scrutiny-config.service';
 import {animate, state, style, transition, trigger} from '@angular/animations';
 import {formatDate} from '@angular/common';
-import {takeUntil} from 'rxjs/operators';
+import {catchError, filter, switchMap, takeUntil} from 'rxjs/operators';
 import {DeviceModel} from 'app/core/models/device-model';
+import {DeviceIOModel} from 'app/core/models/disk-io-model';
 import {SmartModel} from 'app/core/models/measurements/smart-model';
 import {SmartAttributeModel} from 'app/core/models/measurements/smart-attribute-model';
 import {AttributeMetadataModel} from 'app/core/models/thresholds/attribute-metadata-model';
 import {DeviceStatusPipe, deviceStatusFailureBits} from 'app/shared/device-status.pipe';
+import {TransferRatePipe} from 'app/shared/transfer-rate.pipe';
 
 // from Constants.go - these must match
 const AttributeStatusPassed = 0
@@ -75,6 +77,9 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
 
     metadata: { [p: string]: AttributeMetadataModel } | { [p: number]: AttributeMetadataModel };
     device: DeviceModel;
+    deviceIO: DeviceIOModel | null = null;
+    ioChartOptions: ApexOptions;
+    liveIOPaused = false;
     // tslint:disable-next-line:variable-name
     smart_results: SmartModel[];
 
@@ -85,8 +90,12 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
     @ViewChild('smartAttributeTable', {read: MatSort})
     smartAttributeTableMatSort: MatSort;
 
+    @ViewChild('deviceIOChart', {static: false})
+    deviceIOChart: ChartComponent;
+
     // Private
     private _unsubscribeAll: Subject<void>;
+    private _ioStop$: Subject<void> = new Subject();
     private systemPrefersDark: boolean;
 
     readonly humanizeDuration = humanizeDuration;
@@ -126,6 +135,9 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
 
                 // Prepare the chart data
                 this._prepareChartData();
+
+                // Start polling live disk I/O for this device
+                this._startDeviceIOPolling(this.device?.scrutiny_uuid);
             });
     }
 
@@ -181,6 +193,8 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
      */
     ngOnDestroy(): void {
         // Unsubscribe from all subscriptions
+        this._ioStop$.next();
+        this._ioStop$.complete();
         this._unsubscribeAll.next();
         this._unsubscribeAll.complete();
     }
@@ -465,6 +479,90 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
         } else {
             return config.theme
         }
+    }
+
+    private _startDeviceIOPolling(scrutinyUUID: string): void {
+        this._ioStop$.next();
+        if (!scrutinyUUID) {
+            return;
+        }
+        timer(0, 2000)
+            .pipe(
+                filter(() => !this.liveIOPaused),
+                switchMap(() => this._detailService.getDeviceIOData(scrutinyUUID).pipe(catchError(() => of(null)))),
+                takeUntil(this._ioStop$),
+                takeUntil(this._unsubscribeAll)
+            )
+            .subscribe((io) => {
+                this.deviceIO = io;
+                this._updateDeviceIOChart();
+            });
+    }
+
+    private _updateDeviceIOChart(): void {
+        if (!this.deviceIO || !this.deviceIO.history || !this.deviceIO.history.length) {
+            return;
+        }
+        const series = [
+            {
+                name: 'Read',
+                data: this.deviceIO.history.map(s => ({ x: new Date(s.timestamp), y: s.read_bytes_per_sec }))
+            },
+            {
+                name: 'Write',
+                data: this.deviceIO.history.map(s => ({ x: new Date(s.timestamp), y: s.write_bytes_per_sec }))
+            }
+        ];
+        if (this.deviceIOChart && this.ioChartOptions) {
+            this.deviceIOChart.updateSeries(series, false);
+            return;
+        }
+        this.ioChartOptions = {
+            chart: {
+                animations: {
+                    enabled: false
+                },
+                fontFamily: 'inherit',
+                foreColor: 'inherit',
+                width: '100%',
+                height: 200,
+                type: 'area',
+                sparkline: {
+                    enabled: true
+                }
+            },
+            colors: ['#38bdf8', '#f59e0b'],
+            fill: {
+                opacity: 0.35,
+                type: 'gradient'
+            },
+            series: series,
+            stroke: {
+                curve: this.config?.line_stroke || 'smooth',
+                width: 2
+            },
+            tooltip: {
+                theme: this.determineTheme(this.config),
+                shared: true,
+                intersect: false,
+                x: {
+                    format: 'HH:mm:ss'
+                },
+                y: {
+                    formatter: (value) => TransferRatePipe.formatRate(value, this.config?.file_size_si_units ?? true)
+                }
+            },
+            xaxis: {
+                type: 'datetime',
+                labels: {
+                    datetimeUTC: false
+                }
+            }
+        };
+    }
+
+    toggleLiveIO(): void {
+        this.liveIOPaused = !this.liveIOPaused;
     }
 
     // -----------------------------------------------------------------------------------------------------

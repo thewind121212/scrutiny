@@ -78,5 +78,15 @@
             <div class="mt-2 font-medium text-3xl leading-none" *ngIf="deviceSummary.smart?.power_on_hours; else unknownPoweredOn">{{ deviceSummary.smart?.power_on_hours | deviceHours:config.powered_on_hours_unit:{ round: true, largest: 1, units: ['y', 'd', 'h'] } }}</div>
             <ng-template #unknownPoweredOn><div class="mt-2 font-medium text-3xl leading-none">--</div></ng-template>
         </div>
+        <div class="flex flex-col mx-6 my-3 xs:w-full" *ngIf="deviceIO?.current">
+            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Read</div>
+            <div class="mt-2 font-medium text-3xl leading-none">{{ deviceIO.current.read_bytes_per_sec | transferRate:config.file_size_si_units }}</div>
+            <div class="mt-1 text-xs text-hint">{{ deviceIO.current.read_iops | number:'1.0-1' }} IOPS</div>
+        </div>
+        <div class="flex flex-col mx-6 my-3 xs:w-full" *ngIf="deviceIO?.current">
+            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Write</div>
+            <div class="mt-2 font-medium text-3xl leading-none">{{ deviceIO.current.write_bytes_per_sec | transferRate:config.file_size_si_units }}</div>
+            <div class="mt-1 text-xs text-hint">{{ deviceIO.current.write_iops | number:'1.0-1' }} IOPS · {{ deviceIO.current.utilization_pct | number:'1.0-1' }}% busy</div>
+        </div>
     </div>
 </div>

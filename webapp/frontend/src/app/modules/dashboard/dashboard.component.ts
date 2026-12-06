@@ -1,14 +1,15 @@
 import {
     AfterViewInit,
     ChangeDetectionStrategy,
+    ChangeDetectorRef,
     Component,
     OnDestroy,
     OnInit,
     ViewChild,
     ViewEncapsulation
 } from '@angular/core';
-import {Subject} from 'rxjs';
-import {takeUntil} from 'rxjs/operators';
+import {of, Subject, timer} from 'rxjs';
+import {catchError, filter, switchMap, takeUntil} from 'rxjs/operators';
 import {ApexOptions, ChartComponent} from 'ng-apexcharts';
 import {DashboardService} from 'app/modules/dashboard/dashboard.service';
 import {MatDialog} from '@angular/material/dialog';
@@ -17,8 +18,10 @@ import {AppConfig, normalizeTemperatureDuration} from 'app/core/config/app.confi
 import {ScrutinyConfigService} from 'app/core/config/scrutiny-config.service';
 import {Router} from '@angular/router';
 import {TemperaturePipe} from 'app/shared/temperature.pipe';
+import {TransferRatePipe} from 'app/shared/transfer-rate.pipe';
 import {DeviceTitlePipe} from 'app/shared/device-title.pipe';
 import {DeviceSummaryModel} from 'app/core/models/device-summary-model';
+import {DeviceIOModel} from 'app/core/models/disk-io-model';
 
 @Component({
     selector       : 'example',
@@ -30,8 +33,11 @@ import {DeviceSummaryModel} from 'app/core/models/device-summary-model';
 export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
 {
     summaryData: { [key: string]: DeviceSummaryModel };
+    ioData: { [key: string]: DeviceIOModel } = {};
     hostGroups: { [hostId: string]: string[] } = {}
     temperatureOptions: ApexOptions;
+    ioChartOptions: ApexOptions;
+    liveIOPaused = false;
     tempDurationKey = 'week'
     config: AppConfig;
     showArchived: boolean;
@@ -39,6 +45,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
     // Private
     private _unsubscribeAll: Subject<void>;
     @ViewChild('tempChart', { static: false }) tempChart: ChartComponent;
+    @ViewChild('ioChart', { static: false }) ioChart: ChartComponent;
 
     /**
      * Constructor
@@ -47,12 +54,14 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
      * @param {ScrutinyConfigService} _configService
      * @param {MatDialog} dialog
      * @param {Router} router
+     * @param {ChangeDetectorRef} _cdr
      */
     constructor(
         private _dashboardService: DashboardService,
         private _configService: ScrutinyConfigService,
         public dialog: MatDialog,
         private router: Router,
+        private _cdr: ChangeDetectorRef,
     )
     {
         // Set the private defaults
@@ -113,6 +122,21 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
 
                 // Prepare the chart data
                 this._prepareChartData();
+                this._updateIOChart();
+                this._cdr.markForCheck();
+            });
+
+        // Poll live disk I/O every 2 seconds
+        timer(0, 2000)
+            .pipe(
+                filter(() => !this.liveIOPaused),
+                switchMap(() => this._dashboardService.getSummaryIOData().pipe(catchError(() => of({})))),
+                takeUntil(this._unsubscribeAll)
+            )
+            .subscribe((ioMap) => {
+                this.ioData = ioMap || {};
+                this._updateIOChart();
+                this._cdr.markForCheck();
             });
     }
 
@@ -238,6 +262,94 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                 }
             }
         };
+    }
+
+    private _deviceDataIOSeries(): any[] {
+        const series = [];
+        if (!this.summaryData || !this.config) {
+            return series;
+        }
+        for (const scrutiny_uuid in this.summaryData) {
+            const deviceSummary = this.summaryData[scrutiny_uuid];
+            const devIO = this.ioData[scrutiny_uuid];
+            if (!devIO || !devIO.history || !devIO.history.length) {
+                continue;
+            }
+            const deviceName = DeviceTitlePipe.deviceTitleWithFallback(deviceSummary.device, this.config.dashboard_display);
+            series.push({
+                name: `${deviceName} Read`,
+                data: devIO.history.map(s => ({ x: new Date(s.timestamp), y: s.read_bytes_per_sec }))
+            });
+            series.push({
+                name: `${deviceName} Write`,
+                data: devIO.history.map(s => ({ x: new Date(s.timestamp), y: s.write_bytes_per_sec }))
+            });
+        }
+        return series;
+    }
+
+    private _updateIOChart(): void {
+        const series = this._deviceDataIOSeries();
+        if (!series.length) {
+            return;
+        }
+        if (this.ioChart && this.ioChartOptions) {
+            this.ioChart.updateSeries(series, false);
+            return;
+        }
+        this.ioChartOptions = {
+            chart: {
+                animations: {
+                    enabled: false
+                },
+                fontFamily: 'inherit',
+                foreColor: 'inherit',
+                width: '100%',
+                height: '100%',
+                type: 'area',
+                sparkline: {
+                    enabled: true
+                }
+            },
+            colors: ['#38bdf8', '#f59e0b', '#34d399', '#f472b6', '#a78bfa', '#fb7185'],
+            fill: {
+                opacity: 0.35,
+                type: 'gradient'
+            },
+            series: series,
+            stroke: {
+                curve: this.config?.line_stroke || 'smooth',
+                width: 2
+            },
+            tooltip: {
+                theme: 'dark',
+                shared: true,
+                intersect: false,
+                x: {
+                    format: 'HH:mm:ss'
+                },
+                y: {
+                    formatter: (value) => {
+                        return TransferRatePipe.formatRate(value, this.config?.file_size_si_units ?? true);
+                    }
+                }
+            },
+            xaxis: {
+                type: 'datetime',
+                labels: {
+                    datetimeUTC: false
+                }
+            }
+        };
+    }
+
+    toggleLiveIO(): void {
+        this.liveIOPaused = !this.liveIOPaused;
+        this._cdr.markForCheck();
+    }
+
+    hasIOData(): boolean {
+        return Object.keys(this.ioData).some(k => this.ioData[k]?.history?.length > 0);
     }
 
     // -----------------------------------------------------------------------------------------------------

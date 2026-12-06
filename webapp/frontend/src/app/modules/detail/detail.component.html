@@ -142,11 +142,50 @@
                         <div>{{smart_results[0]?.temp | temperature:config.temperature_unit:true}}</div>
                         <div class="text-secondary text-md">Temperature</div>
                     </div>
+                    <div *ngIf="deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
+                        <div>{{deviceIO.current.read_bytes_per_sec | transferRate:config.file_size_si_units}} ({{deviceIO.current.read_iops | number:'1.0-1'}} IOPS)</div>
+                        <div class="text-secondary text-md">Live Read</div>
+                    </div>
+                    <div *ngIf="deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
+                        <div>{{deviceIO.current.write_bytes_per_sec | transferRate:config.file_size_si_units}} ({{deviceIO.current.write_iops | number:'1.0-1'}} IOPS)</div>
+                        <div class="text-secondary text-md">Live Write</div>
+                    </div>
+                    <div *ngIf="deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
+                        <div>{{deviceIO.current.utilization_pct | number:'1.0-1'}}%</div>
+                        <div class="text-secondary text-md">Disk Busy</div>
+                    </div>
                 </div>
             </treo-card>
         </div>
-        <!-- S.M.A.R.T. Data table -->
-        <div class="flex flex-auto w-3/4 p-4 lt-md:w-full">
+        <!-- Right column: Live I/O + S.M.A.R.T. Data table -->
+        <div class="flex flex-col flex-auto w-3/4 p-4 lt-md:w-full">
+            <!-- Live Disk I/O Chart -->
+            <div *ngIf="deviceIO?.history?.length" class="flex flex-col w-full bg-card shadow-md rounded overflow-hidden mb-6">
+                <div class="flex items-center justify-between p-6 pb-2">
+                    <div class="flex flex-col">
+                        <div class="font-bold text-md text-secondary uppercase tracking-wider">Live Disk I/O</div>
+                        <div class="text-sm text-hint font-medium">
+                            Read: {{deviceIO.current?.read_bytes_per_sec | transferRate:config.file_size_si_units}} ·
+                            Write: {{deviceIO.current?.write_bytes_per_sec | transferRate:config.file_size_si_units}} ·
+                            Busy: {{deviceIO.current?.utilization_pct | number:'1.0-1'}}%
+                        </div>
+                    </div>
+                    <button class="h-8 min-h-8 px-2" mat-button (click)="toggleLiveIO()">
+                        <span class="font-medium text-sm text-hint">{{ liveIOPaused ? 'Paused' : 'Live' }}</span>
+                    </button>
+                </div>
+                <div class="w-full" style="height: 200px;">
+                    <apx-chart #deviceIOChart *ngIf="ioChartOptions" class="w-full h-full"
+                               [chart]="ioChartOptions.chart"
+                               [colors]="ioChartOptions.colors"
+                               [fill]="ioChartOptions.fill"
+                               [series]="ioChartOptions.series"
+                               [stroke]="ioChartOptions.stroke"
+                               [tooltip]="ioChartOptions.tooltip"
+                               [xaxis]="ioChartOptions.xaxis"></apx-chart>
+                </div>
+            </div>
+
             <div class="flex flex-col flex-auto w-full bg-card shadow-md rounded ">
                 <div class="p-6">
                     <div class="font-bold text-md text-secondary uppercase tracking-wider">S.M.A.R.T {{device?.device_protocol}} Attributes</div>

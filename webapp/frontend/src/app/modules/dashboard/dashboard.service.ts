@@ -7,6 +7,7 @@ import {DeviceSummaryResponseWrapper} from 'app/core/models/device-summary-respo
 import {DeviceSummaryModel} from 'app/core/models/device-summary-model';
 import {SmartTemperatureModel} from 'app/core/models/measurements/smart-temperature-model';
 import {DeviceSummaryTempResponseWrapper} from 'app/core/models/device-summary-temp-response-wrapper';
+import {DeviceIOModel, DeviceSummaryIOResponseWrapper} from 'app/core/models/disk-io-model';
 
 @Injectable({
     providedIn: 'root'
@@ -67,6 +68,14 @@ export class DashboardService {
         return this._httpClient.get(getBasePath() + '/api/summary/temp', {params: params}).pipe(
             map((response: DeviceSummaryTempResponseWrapper) => {
                 return response.data.temp_history
+            })
+        );
+    }
+
+    getSummaryIOData(): Observable<{ [key: string]: DeviceIOModel }> {
+        return this._httpClient.get<DeviceSummaryIOResponseWrapper>(getBasePath() + '/api/summary/io').pipe(
+            map((response: DeviceSummaryIOResponseWrapper) => {
+                return response?.data?.io || {};
             })
         );
     }
