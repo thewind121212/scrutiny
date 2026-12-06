@@ -8,6 +8,11 @@
     &.lofi-drive-failed {
         border-top: 2px solid rgba(251, 113, 133, 0.7) !important;
     }
+
+    &.lofi-drive-offline {
+        border-top: 2px solid rgba(148, 163, 184, 0.45) !important;
+        opacity: 0.78;
+    }
 }
 
 .lofi-drive-icon {

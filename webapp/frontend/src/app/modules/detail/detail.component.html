@@ -35,17 +35,19 @@
                 <div class="flex flex-col grid grid-cols-2">
                     <div *ngIf="device" class="my-2 col-span-2 lt-md:col-span-1">
                         <div>
-                            <span class="inline-flex items-center font-bold text-xs px-2 py-2px rounded-full tracking-wide uppercase"
-                                  [ngClass]="{'red-200': deviceStatusForModelWithThreshold(device, !!smart_results, config.metrics.status_threshold) == 'failed',
-                                  'green-200': deviceStatusFailureBits(device.device_status) == 0}">
-                                <span class="w-2 h-2 rounded-full mr-2"
-                                      [ngClass]="{'bg-red': deviceStatusFailureBits(device.device_status) != 0,
-                                  'bg-green': deviceStatusFailureBits(device.device_status) == 0}"></span>
-                                <span
-                                    class="pr-2px leading-relaxed whitespace-no-wrap">{{device | deviceStatus:!!smart_results:config.metrics.status_threshold:true}}</span>
+                            <span class="lofi-badge"
+                                  [ngClass]="{
+                                      'lofi-badge-passed': detailEffectiveStatus === 'passed' || detailEffectiveStatus === 'connected',
+                                      'lofi-badge-failed': detailEffectiveStatus === 'failed',
+                                      'lofi-badge-offline': detailEffectiveStatus === 'unplugged' || detailEffectiveStatus === 'host-offline',
+                                      'lofi-badge-warn': detailEffectiveStatus === 'unknown'
+                                  }">
+                                <span class="lofi-dot"
+                                      [style.background]="(detailEffectiveStatus === 'passed' || detailEffectiveStatus === 'connected') ? '#6ee7b7' : (detailEffectiveStatus === 'failed' ? '#fda4af' : ((detailEffectiveStatus === 'unplugged' || detailEffectiveStatus === 'host-offline') ? '#94a3b8' : '#fde68a'))"></span>
+                                <span>{{ detailStatusLabel }}</span>
                             </span>
                         </div>
-                        <div class="text-secondary text-md">Status</div>
+                        <div class="text-secondary text-md mt-1">Status</div>
                     </div>
 
                     <div *ngIf="device?.host_id" class="my-2 col-span-2 lt-md:col-span-1">
@@ -110,27 +112,39 @@
                         <div matTooltip="{{humanizeDuration(smart_results[0]?.power_on_hours * 60 * 60 * 1000, { conjunction: ' and ', serialComma: false })}}">{{ smart_results[0]?.power_on_hours | deviceHours:config.powered_on_hours_unit:{ round: true, largest: 1, units: ['y', 'd', 'h'] } }}</div>
                         <div class="text-secondary text-md">Powered On</div>
                     </div>
-                    <div *ngIf="smart_results[0]?.total_bytes_read != null" class="my-2 col-span-2 lt-md:col-span-1">
-                        <div>{{ smart_results[0].total_bytes_read | fileSize:config.file_size_si_units }}</div>
+                    <div *ngIf="smart_results?.[0]?.total_bytes_read != null; else ioTotalRead" class="my-2 col-span-2 lt-md:col-span-1">
+                        <div class="lofi-mono">{{ smart_results[0].total_bytes_read | fileSize:config.file_size_si_units }}</div>
                         <div class="text-secondary text-md">Total Reads</div>
                     </div>
-                    <div *ngIf="smart_results[0]?.total_bytes_written != null" class="my-2 col-span-2 lt-md:col-span-1">
-                        <div>{{ smart_results[0].total_bytes_written | fileSize:config.file_size_si_units }}</div>
+                    <ng-template #ioTotalRead>
+                        <div *ngIf="deviceIO?.current?.total_read_bytes != null" class="my-2 col-span-2 lt-md:col-span-1">
+                            <div class="lofi-mono">{{ deviceIO.current.total_read_bytes | fileSize:config.file_size_si_units }}</div>
+                            <div class="text-secondary text-md">Session Reads</div>
+                        </div>
+                    </ng-template>
+                    <div *ngIf="smart_results?.[0]?.total_bytes_written != null; else ioTotalWrite" class="my-2 col-span-2 lt-md:col-span-1">
+                        <div class="lofi-mono">{{ smart_results[0].total_bytes_written | fileSize:config.file_size_si_units }}</div>
                         <div class="text-secondary text-md">Total Writes</div>
                     </div>
-                    <div class="my-2 col-span-2 lt-md:col-span-1">
-                        <div>{{smart_results[0]?.temp | temperature:config.temperature_unit:true}}</div>
+                    <ng-template #ioTotalWrite>
+                        <div *ngIf="deviceIO?.current?.total_write_bytes != null" class="my-2 col-span-2 lt-md:col-span-1">
+                            <div class="lofi-mono">{{ deviceIO.current.total_write_bytes | fileSize:config.file_size_si_units }}</div>
+                            <div class="text-secondary text-md">Session Writes</div>
+                        </div>
+                    </ng-template>
+                    <div *ngIf="smart_results?.[0]?.temp != null" class="my-2 col-span-2 lt-md:col-span-1">
+                        <div class="lofi-mono">{{smart_results[0]?.temp | temperature:config.temperature_unit:true}}</div>
                         <div class="text-secondary text-md">Temperature</div>
                     </div>
-                    <div *ngIf="deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
+                    <div *ngIf="deviceIO?.online && deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
                         <div class="lofi-mono lofi-highlight">{{deviceIO.current.read_bytes_per_sec | transferRate:config.file_size_si_units}} <span class="text-xs lofi-muted">({{deviceIO.current.read_iops | number:'1.0-1'}} IOPS)</span></div>
                         <div class="text-secondary text-md">Live Read</div>
                     </div>
-                    <div *ngIf="deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
+                    <div *ngIf="deviceIO?.online && deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
                         <div class="lofi-mono lofi-accent">{{deviceIO.current.write_bytes_per_sec | transferRate:config.file_size_si_units}} <span class="text-xs lofi-muted">({{deviceIO.current.write_iops | number:'1.0-1'}} IOPS)</span></div>
                         <div class="text-secondary text-md">Live Write</div>
                     </div>
-                    <div *ngIf="deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
+                    <div *ngIf="deviceIO?.online && deviceIO?.current" class="my-2 col-span-2 lt-md:col-span-1">
                         <div class="lofi-mono">{{deviceIO.current.utilization_pct | number:'1.0-1'}}%</div>
                         <div class="lofi-busy-track">
                             <div class="lofi-busy-fill" [style.width.%]="deviceIO.current.utilization_pct"></div>
@@ -142,8 +156,15 @@
         </div>
         <!-- Right column: Live I/O + S.M.A.R.T. Data table -->
         <div class="flex flex-col flex-auto w-3/4 p-2 lt-md:w-full">
+            <!-- Unplugged Notice -->
+            <div *ngIf="detailEffectiveStatus === 'unplugged' || detailEffectiveStatus === 'host-offline'"
+                 class="lofi-glass-panel p-5 mb-4 flex items-center gap-3 text-sm lofi-mono lofi-muted">
+                <i class="fa-solid fa-plug-circle-xmark lofi-accent" style="font-size: 1.2rem;" aria-hidden="true"></i>
+                <span>{{ detailEffectiveStatus === 'unplugged' ? 'This removable drive is currently unplugged (stored offline). Live I/O will resume automatically when reconnected.' : 'The remote host is currently offline.' }}</span>
+            </div>
+
             <!-- Live Disk I/O Chart -->
-            <div *ngIf="deviceIO?.history?.length" class="lofi-glass-panel flex flex-col w-full overflow-hidden mb-4">
+            <div *ngIf="deviceIO?.online && deviceIO?.history?.length" class="lofi-glass-panel flex flex-col w-full overflow-hidden mb-4">
                 <div class="flex items-center justify-between p-5 pb-2">
                     <div class="flex flex-col">
                         <div class="flex items-center gap-2">

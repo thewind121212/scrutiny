@@ -626,6 +626,40 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
         this.liveIOPaused = !this.liveIOPaused;
     }
 
+    get detailEffectiveStatus(): 'passed' | 'failed' | 'connected' | 'unplugged' | 'host-offline' | 'unknown' {
+        if (this.deviceIO) {
+            if (!this.deviceIO.host_online) {
+                return 'host-offline';
+            }
+            if (!this.deviceIO.online) {
+                return 'unplugged';
+            }
+        }
+        if (this.smart_results && this.smart_results.length > 0) {
+            const s = this.deviceStatusForModelWithThreshold(
+                this.device,
+                true,
+                this.config?.metrics?.status_threshold
+            );
+            return s === 'failed' ? 'failed' : 'passed';
+        }
+        if (this.deviceIO?.online) {
+            return 'connected';
+        }
+        return 'unknown';
+    }
+
+    get detailStatusLabel(): string {
+        switch (this.detailEffectiveStatus) {
+            case 'passed': return 'Passed';
+            case 'failed': return 'Failed';
+            case 'connected': return 'Connected';
+            case 'unplugged': return 'Unplugged';
+            case 'host-offline': return 'Host Offline';
+            default: return 'No Data';
+        }
+    }
+
     // -----------------------------------------------------------------------------------------------------
     // @ Public methods
     // -----------------------------------------------------------------------------------------------------

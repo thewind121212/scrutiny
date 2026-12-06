@@ -355,7 +355,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
         for (const uuid of Object.keys(this.summaryData)) {
             const summary = this.summaryData[uuid];
             const devIO = this.ioData[uuid];
-            if (!summary || !this.isDeviceVisible(summary) || !devIO?.history?.length) {
+            if (!summary || !this.isDeviceVisible(summary) || !devIO?.online || !devIO?.history?.length) {
                 continue;
             }
             const cur = devIO.current;
@@ -580,7 +580,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
     }
 
     hasIOData(): boolean {
-        return Object.keys(this.ioData).some(k => this.ioData[k]?.history?.length > 0);
+        return Object.keys(this.ioData).some(k => this.ioData[k]?.online && this.ioData[k]?.history?.length > 0);
     }
 
     // -----------------------------------------------------------------------------------------------------

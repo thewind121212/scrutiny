@@ -41,6 +41,51 @@ export class DashboardDeviceComponent implements OnInit {
 
     deviceStatusForModelWithThreshold = DeviceStatusPipe.deviceStatusForModelWithThreshold
 
+    get effectiveStatus(): 'passed' | 'failed' | 'connected' | 'unplugged' | 'host-offline' | 'unknown' {
+        if (this.deviceIO) {
+            if (!this.deviceIO.host_online) {
+                return 'host-offline';
+            }
+            if (!this.deviceIO.online) {
+                return 'unplugged';
+            }
+        }
+        if (this.deviceSummary?.smart?.collector_date) {
+            const s = this.deviceStatusForModelWithThreshold(
+                this.deviceSummary.device,
+                true,
+                this.config?.metrics?.status_threshold
+            );
+            return s === 'failed' ? 'failed' : 'passed';
+        }
+        if (this.deviceIO?.online) {
+            return 'connected';
+        }
+        return 'unknown';
+    }
+
+    get statusLabel(): string {
+        switch (this.effectiveStatus) {
+            case 'passed': return 'Passed';
+            case 'failed': return 'Failed';
+            case 'connected': return 'Connected';
+            case 'unplugged': return 'Unplugged';
+            case 'host-offline': return 'Host Offline';
+            default: return 'No Data';
+        }
+    }
+
+    get driveIconClass(): string {
+        const proto = (this.deviceSummary?.device?.device_protocol || '').toUpperCase();
+        if (proto === 'NVME') {
+            return 'fa-microchip';
+        }
+        if (proto === 'MMC') {
+            return 'fa-sd-card';
+        }
+        return 'fa-hard-drive';
+    }
+
     ngOnInit(): void {
         // Subscribe to config changes
         this._configService.config$

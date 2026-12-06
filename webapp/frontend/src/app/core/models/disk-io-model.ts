@@ -10,8 +10,11 @@ export interface DiskIOSampleModel {
 }
 
 export interface DeviceIOModel {
+    host_id?: string;
     device_name: string;
     block_devices: string[];
+    online: boolean;
+    host_online: boolean;
     current: DiskIOSampleModel | null;
     history: DiskIOSampleModel[];
 }

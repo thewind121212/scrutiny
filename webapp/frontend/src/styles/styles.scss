@@ -254,6 +254,12 @@ body.lofi-app ::selection {
     color: #fde68a;
 }
 
+.lofi-badge-offline {
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    color: #cbd5e1;
+}
+
 .lofi-dot {
     width: 7px;
     height: 7px;

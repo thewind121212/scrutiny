@@ -64,12 +64,15 @@ type DeviceIO struct {
 	HostID       string   `json:"host_id,omitempty"`
 	DeviceName   string   `json:"device_name"`
 	BlockDevices []string `json:"block_devices"`
+	Online       bool     `json:"online"`
+	HostOnline   bool     `json:"host_online"`
 	Current      *Sample  `json:"current"`
 	History      []Sample `json:"history"`
 }
 
 type hostState struct {
 	prevCounters map[string]RawCounters
+	present      map[string]bool
 	prevTime     time.Time
 	lastSuccess  time.Time
 	history      map[string][]Sample
@@ -78,6 +81,7 @@ type hostState struct {
 func newHostState() *hostState {
 	return &hostState{
 		prevCounters: make(map[string]RawCounters),
+		present:      make(map[string]bool),
 		history:      make(map[string][]Sample),
 	}
 }
@@ -350,6 +354,11 @@ func (c *Collector) recordCountersForHost(hostKey string, counters map[string]Ra
 		}
 	}
 
+	present := make(map[string]bool, len(counters))
+	for name := range counters {
+		present[name] = true
+	}
+	hs.present = present
 	hs.prevCounters = counters
 	hs.prevTime = now
 	hs.lastSuccess = now
@@ -385,20 +394,80 @@ func (c *Collector) GetForHostDevice(hostID, deviceName string) *DeviceIO {
 		return nil
 	}
 
-	// If a remote host hasn't responded recently, don't serve frozen stale rates.
+	// If a remote host hasn't responded recently, report host offline and don't serve frozen stale rates.
 	if isRemote && c.staleAfter > 0 && !hs.lastSuccess.IsZero() && time.Since(hs.lastSuccess) > c.staleAfter {
-		return nil
+		return &DeviceIO{
+			HostID:       strings.TrimSpace(hostID),
+			DeviceName:   cleanName,
+			BlockDevices: []string{},
+			Online:       false,
+			HostOnline:   false,
+			Current:      nil,
+			History:      []Sample{},
+		}
+	}
+
+	// Check live presence from the latest /proc/diskstats snapshot so unplugged removable drives
+	// (e.g. USB backup SSD / SD card) immediately flip to online=false instead of showing stale rates.
+	presentMatched := matchPresentBlockDevices(cleanName, hs.present)
+	if len(presentMatched) == 0 {
+		return &DeviceIO{
+			HostID:       strings.TrimSpace(hostID),
+			DeviceName:   cleanName,
+			BlockDevices: []string{},
+			Online:       false,
+			HostOnline:   true,
+			Current:      nil,
+			History:      []Sample{},
+		}
 	}
 
 	matched := matchBlockDevices(cleanName, hs.history)
 	if len(matched) == 0 {
-		return nil
+		// Present right now (first baseline tick before first delta completes).
+		return &DeviceIO{
+			HostID:       strings.TrimSpace(hostID),
+			DeviceName:   cleanName,
+			BlockDevices: presentMatched,
+			Online:       true,
+			HostOnline:   true,
+			Current:      nil,
+			History:      []Sample{},
+		}
 	}
+
+	// Only include block devices that are currently present.
+	var activeMatched []string
+	for _, dev := range matched {
+		if hs.present[dev] {
+			activeMatched = append(activeMatched, dev)
+		}
+	}
+	if len(activeMatched) == 0 {
+		return &DeviceIO{
+			HostID:       strings.TrimSpace(hostID),
+			DeviceName:   cleanName,
+			BlockDevices: []string{},
+			Online:       false,
+			HostOnline:   true,
+			Current:      nil,
+			History:      []Sample{},
+		}
+	}
+	matched = activeMatched
 
 	if len(matched) == 1 {
 		hist := hs.history[matched[0]]
 		if len(hist) == 0 {
-			return nil
+			return &DeviceIO{
+				HostID:       strings.TrimSpace(hostID),
+				DeviceName:   cleanName,
+				BlockDevices: matched,
+				Online:       true,
+				HostOnline:   true,
+				Current:      nil,
+				History:      []Sample{},
+			}
 		}
 		histCopy := make([]Sample, len(hist))
 		copy(histCopy, hist)
@@ -407,6 +476,8 @@ func (c *Collector) GetForHostDevice(hostID, deviceName string) *DeviceIO {
 			HostID:       strings.TrimSpace(hostID),
 			DeviceName:   cleanName,
 			BlockDevices: matched,
+			Online:       true,
+			HostOnline:   true,
 			Current:      &curr,
 			History:      histCopy,
 		}
@@ -455,6 +526,8 @@ func (c *Collector) GetForHostDevice(hostID, deviceName string) *DeviceIO {
 		HostID:       strings.TrimSpace(hostID),
 		DeviceName:   cleanName,
 		BlockDevices: matched,
+		Online:       true,
+		HostOnline:   true,
 		Current:      &curr,
 		History:      agg,
 	}
@@ -462,6 +535,24 @@ func (c *Collector) GetForHostDevice(hostID, deviceName string) *DeviceIO {
 
 func normalizeHostKey(s string) string {
 	return strings.ToLower(strings.TrimSpace(s))
+}
+
+func matchPresentBlockDevices(deviceName string, present map[string]bool) []string {
+	if present[deviceName] {
+		return []string{deviceName}
+	}
+	if nvmeControllerRegex.MatchString(deviceName) {
+		nsRegex := regexp.MustCompile(`^` + regexp.QuoteMeta(deviceName) + `n\d+$`)
+		var matched []string
+		for name := range present {
+			if nsRegex.MatchString(name) {
+				matched = append(matched, name)
+			}
+		}
+		sort.Strings(matched)
+		return matched
+	}
+	return nil
 }
 
 func matchBlockDevices(deviceName string, history map[string][]Sample) []string {

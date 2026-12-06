@@ -39,9 +39,15 @@ func TestCollectorDeltasAndNvmeNamespaceMatching(t *testing.T) {
 		"nvme0n1p1": {Name: "nvme0n1p1", ReadsCompleted: 500, SectorsRead: 10000, WritesCompleted: 600, SectorsWritten: 20000, IOTimeMs: 2000},
 	}, t0)
 
-	// No history after baseline alone.
-	require.Nil(t, c.GetForDevice("sda"))
-	require.Nil(t, c.GetForDevice("nvme0"))
+	// Baseline alone: device is present (online=true) with no delta samples yet.
+	sdaInit := c.GetForDevice("sda")
+	require.NotNil(t, sdaInit)
+	require.True(t, sdaInit.Online)
+	require.Nil(t, sdaInit.Current)
+	nvmeInit := c.GetForDevice("nvme0")
+	require.NotNil(t, nvmeInit)
+	require.True(t, nvmeInit.Online)
+	require.Nil(t, nvmeInit.Current)
 
 	// Advance 2 seconds: sda reads 2048 sectors (1 MiB -> 512 KiB/s), writes 4096 sectors (2 MiB -> 1 MiB/s), 500ms IO -> 25% util.
 	t1 := t0.Add(2 * time.Second)
@@ -131,4 +137,38 @@ func TestMultiHostIsolationAndRemotePolling(t *testing.T) {
 
 	// Unknown remote host must NOT receive local Lenovo stats
 	require.Nil(t, c.GetForHostDevice("other-host", "nvme0"))
+}
+
+func TestRemovableDriveUnplugAndReplug(t *testing.T) {
+	c := NewCollectorWithOptions("/nonexistent", 2*time.Second, 10)
+	now := time.Now()
+
+	// Plugged in on razer (nvme0n1 + mmcblk0)
+	c.recordCountersForHost("razer", map[string]RawCounters{
+		"nvme0n1": {Name: "nvme0n1", ReadsCompleted: 10, SectorsRead: 100, WritesCompleted: 10, SectorsWritten: 100, IOTimeMs: 10},
+		"mmcblk0": {Name: "mmcblk0", ReadsCompleted: 10, SectorsRead: 200, WritesCompleted: 20, SectorsWritten: 400, IOTimeMs: 20},
+	}, now.Add(-4*time.Second))
+	c.recordCountersForHost("razer", map[string]RawCounters{
+		"nvme0n1": {Name: "nvme0n1", ReadsCompleted: 12, SectorsRead: 104, WritesCompleted: 12, SectorsWritten: 104, IOTimeMs: 20},
+		"mmcblk0": {Name: "mmcblk0", ReadsCompleted: 20, SectorsRead: 2248, WritesCompleted: 30, SectorsWritten: 4496, IOTimeMs: 120},
+	}, now.Add(-2*time.Second))
+
+	plugged := c.GetForHostDevice("razer", "mmcblk0")
+	require.NotNil(t, plugged)
+	require.True(t, plugged.Online)
+	require.True(t, plugged.HostOnline)
+	require.NotNil(t, plugged.Current)
+	require.Greater(t, plugged.Current.WriteBytesPerSec, 0.0)
+
+	// Unplug mmcblk0 (only nvme0n1 remains in /proc/diskstats)
+	c.recordCountersForHost("razer", map[string]RawCounters{
+		"nvme0n1": {Name: "nvme0n1", ReadsCompleted: 14, SectorsRead: 108, WritesCompleted: 14, SectorsWritten: 108, IOTimeMs: 30},
+	}, now)
+
+	unplugged := c.GetForHostDevice("razer", "mmcblk0")
+	require.NotNil(t, unplugged)
+	require.False(t, unplugged.Online)
+	require.True(t, unplugged.HostOnline)
+	require.Nil(t, unplugged.Current)
+	require.Empty(t, unplugged.History)
 }
