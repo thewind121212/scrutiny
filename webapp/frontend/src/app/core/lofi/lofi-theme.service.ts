@@ -23,6 +23,11 @@ export interface LofiState {
     user: string;
     authUrl: string;
     homeUrl: string;
+    scenesUrl: string;
+    scene: string;
+    weather: string;
+    dim: number;
+    reducedMotion: boolean;
 }
 
 export const LOFI_STORAGE_KEY = 'lofi-disk:theme';
@@ -46,6 +51,17 @@ export const LOFI_THEME_PRESETS: LofiThemePreset[] = [
     { key: 'lemon',    label: 'Lemon',    colors: LOFI_THEMES.lemon },
 ];
 
+// Scenes with day/ variants (mirrors home-lofi/lib/data.js DAY_SCENES)
+export const LOFI_DAY_SCENES = new Set([
+    'amsterdam', 'bangkok', 'barcelona', 'berlin', 'cairo', 'dubai', 'ha-long',
+    'ho-chi-minh-city', 'hong-kong', 'istanbul', 'kyoto', 'lam-vien-square',
+    'lisbon', 'london', 'marrakech', 'mexico-city', 'new-delhi', 'new-york',
+    'paris', 'prague', 'rio', 'rome', 'seattle', 'seoul', 'singapore',
+    'stockholm', 'sydney', 'tokyo', 'venice'
+]);
+
+const VALID_WEATHER = new Set(['signature', 'live', 'clear', 'drizzle', 'rain', 'thunderstorm', 'snow', 'leaves']);
+const SCENE_ID_RE = /^[a-z0-9-]+$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 
 export function computeCustomTheme(hex: string): [string, string, string] {
@@ -55,6 +71,19 @@ export function computeCustomTheme(hex: string): [string, string, string] {
             .map((i) => Math.round(parseInt(clean.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0'))
             .join('');
     return [clean, mix(0, 0.2), mix(255, 0.65)];
+}
+
+export function formatSceneName(id: string): string {
+    if (!id) {
+        return '';
+    }
+    return id.split('-').map((w) => w ? w[0].toUpperCase() + w.slice(1) : '').join(' ');
+}
+
+export function buildDimOverlay(dim: number): string {
+    const clamped = Number.isFinite(dim) ? Math.min(100, Math.max(0, Math.round(dim))) : 50;
+    const alpha = (p: number): string => (Math.min(100, Math.round((p * clamped) / 50)) / 100).toFixed(2);
+    return `linear-gradient(to bottom, rgba(26, 26, 46, ${alpha(75)}), rgba(26, 26, 46, ${alpha(45)}), rgba(26, 26, 46, ${alpha(85)}))`;
 }
 
 function hexToRgbTriplet(hex: string): string {
@@ -80,6 +109,10 @@ export class LofiThemeService {
     ) {
         const saved = this._loadLocal();
         const colors = this._resolveColors(saved.theme, saved.custom);
+        const sysReduced = typeof window !== 'undefined' && window.matchMedia
+            ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            : false;
+
         this._state$ = new BehaviorSubject<LofiState>({
             theme: saved.theme,
             custom: saved.custom,
@@ -91,6 +124,11 @@ export class LofiThemeService {
             user: '',
             authUrl: '',
             homeUrl: '',
+            scenesUrl: saved.scenesUrl,
+            scene: saved.scene,
+            weather: saved.weather,
+            dim: saved.dim,
+            reducedMotion: saved.reducedMotion || sysReduced,
         });
         this._applyCssVars(colors);
     }
@@ -123,16 +161,19 @@ export class LofiThemeService {
     }
 
     loadConfig(): void {
-        this._http.get<{ success: boolean; data?: { auth_url?: string; home_url?: string; user?: string } }>(
+        this._http.get<{ success: boolean; data?: { auth_url?: string; home_url?: string; scenes_url?: string; user?: string } }>(
             getBasePath() + '/api/lofi/config'
         ).subscribe({
             next: (res) => {
                 const d = res?.data || {};
+                const scenesUrl = (d.scenes_url || '').replace(/\/$/, '');
                 this._patch({
                     authUrl: d.auth_url || '',
                     homeUrl: d.home_url || '',
+                    scenesUrl: scenesUrl || this.current.scenesUrl,
                     user: this.current.user || d.user || '',
                 });
+                this._saveLocalState();
             },
             error: () => {
                 // Config is optional
@@ -150,14 +191,30 @@ export class LofiThemeService {
                 const vals = resp.body?.doc?.v || {};
                 const remoteTheme = vals['settings.theme'];
                 const remoteCustom = vals['settings.custom'];
+                const remoteScene = vals['scene'];
+                const remoteWeather = vals['settings.weather'];
+                const remoteDim = vals['settings.dim'];
+                const remoteMotion = vals['settings.motion'];
 
                 const nextTheme = this._validThemeKey(remoteTheme) ? remoteTheme : this.current.theme;
                 const nextCustom = typeof remoteCustom === 'string' && HEX_RE.test(remoteCustom)
                     ? remoteCustom.toLowerCase()
                     : this.current.custom;
-                const colors = this._resolveColors(nextTheme, nextCustom);
+                const nextScene = typeof remoteScene === 'string' && SCENE_ID_RE.test(remoteScene)
+                    ? remoteScene
+                    : this.current.scene;
+                const nextWeather = typeof remoteWeather === 'string' && VALID_WEATHER.has(remoteWeather)
+                    ? remoteWeather
+                    : this.current.weather;
+                const nextDim = Number.isFinite(remoteDim)
+                    ? Math.min(100, Math.max(0, Math.round(remoteDim)))
+                    : this.current.dim;
+                const sysReduced = typeof window !== 'undefined' && window.matchMedia
+                    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                    : false;
+                const nextReduced = remoteMotion === 'reduce' || sysReduced;
 
-                this._saveLocal(nextTheme, nextCustom);
+                const colors = this._resolveColors(nextTheme, nextCustom);
                 this._applyCssVars(colors);
                 this._patch({
                     theme: nextTheme,
@@ -165,10 +222,15 @@ export class LofiThemeService {
                     primary: colors[0],
                     secondary: colors[1],
                     highlight: colors[2],
+                    scene: nextScene,
+                    weather: nextWeather,
+                    dim: nextDim,
+                    reducedMotion: nextReduced,
                     synced: true,
                     syncStatus: 'synced',
                     user: headerUser || this.current.user,
                 });
+                this._saveLocalState();
             },
             error: (err) => {
                 const status = err?.status;
@@ -185,7 +247,6 @@ export class LofiThemeService {
         const nextTheme = this._validThemeKey(theme) ? theme : 'sunset';
         const nextCustom = customHex && HEX_RE.test(customHex) ? customHex.toLowerCase() : this.current.custom;
         const colors = this._resolveColors(nextTheme, nextCustom);
-        this._saveLocal(nextTheme, nextCustom);
         this._applyCssVars(colors);
         this._patch({
             theme: nextTheme,
@@ -195,6 +256,44 @@ export class LofiThemeService {
             highlight: colors[2],
             synced: false,
         });
+        this._saveLocalState();
+    }
+
+    /**
+     * Returns ordered fallback base URLs for the current scene (most specific variant -> plain signature).
+     * Mirrors home-lofi/lib/settings.js dayVariant + sceneBase.
+     */
+    getSceneCandidates(state: LofiState = this.current): string[] {
+        if (!state?.scenesUrl || !state?.scene) {
+            return [];
+        }
+        const url = state.scenesUrl.replace(/\/$/, '');
+        const scene = state.scene;
+        const hour = new Date().getHours();
+        const isDay = LOFI_DAY_SCENES.has(scene) && hour >= 6 && hour < 18;
+        const mode = state.weather && state.weather !== 'live' && state.weather !== 'signature'
+            ? state.weather
+            : 'signature';
+
+        const candidates: string[] = [];
+        const add = (parts: string[]) => {
+            const full = [url, ...parts.filter((p) => p && p !== 'signature'), scene].join('/');
+            if (!candidates.includes(full)) {
+                candidates.push(full);
+            }
+        };
+
+        if (isDay && mode !== 'signature') {
+            add(['day', mode]);
+        }
+        if (isDay) {
+            add(['day']);
+        }
+        if (mode !== 'signature') {
+            add([mode]);
+        }
+        add([]);
+        return candidates;
     }
 
     buildSignInUrl(): string {
@@ -229,26 +328,47 @@ export class LofiThemeService {
         root.style.setProperty('--color-lofi-highlight-rgb', hexToRgbTriplet(colors[2]));
     }
 
-    private _loadLocal(): { theme: LofiThemeKey; custom: string } {
+    private _loadLocal(): {
+        theme: LofiThemeKey;
+        custom: string;
+        scenesUrl: string;
+        scene: string;
+        weather: string;
+        dim: number;
+        reducedMotion: boolean;
+    } {
         try {
             const raw = localStorage.getItem(LOFI_STORAGE_KEY);
             if (raw) {
                 const parsed = JSON.parse(raw);
-                const theme = this._validThemeKey(parsed?.theme) ? parsed.theme : 'sunset';
-                const custom = typeof parsed?.custom === 'string' && HEX_RE.test(parsed.custom)
-                    ? parsed.custom.toLowerCase()
-                    : '#ff8a5c';
-                return { theme, custom };
+                return {
+                    theme: this._validThemeKey(parsed?.theme) ? parsed.theme : 'sunset',
+                    custom: typeof parsed?.custom === 'string' && HEX_RE.test(parsed.custom) ? parsed.custom.toLowerCase() : '#ff8a5c',
+                    scenesUrl: typeof parsed?.scenesUrl === 'string' ? parsed.scenesUrl : '',
+                    scene: typeof parsed?.scene === 'string' && SCENE_ID_RE.test(parsed.scene) ? parsed.scene : 'london',
+                    weather: typeof parsed?.weather === 'string' && VALID_WEATHER.has(parsed.weather) ? parsed.weather : 'signature',
+                    dim: Number.isFinite(parsed?.dim) ? Math.min(100, Math.max(0, Math.round(parsed.dim))) : 50,
+                    reducedMotion: parsed?.reducedMotion === true,
+                };
             }
         } catch {
             // ignore storage errors
         }
-        return { theme: 'sunset', custom: '#ff8a5c' };
+        return { theme: 'sunset', custom: '#ff8a5c', scenesUrl: '', scene: 'london', weather: 'signature', dim: 50, reducedMotion: false };
     }
 
-    private _saveLocal(theme: LofiThemeKey, custom: string): void {
+    private _saveLocalState(): void {
         try {
-            localStorage.setItem(LOFI_STORAGE_KEY, JSON.stringify({ theme, custom }));
+            const s = this.current;
+            localStorage.setItem(LOFI_STORAGE_KEY, JSON.stringify({
+                theme: s.theme,
+                custom: s.custom,
+                scenesUrl: s.scenesUrl,
+                scene: s.scene,
+                weather: s.weather,
+                dim: s.dim,
+                reducedMotion: s.reducedMotion,
+            }));
         } catch {
             // ignore storage errors
         }

@@ -80,6 +80,41 @@ body.lofi-app ::selection {
     background-position: 41px 23px, 13px 89px, 151px 37px, 83px 167px;
 }
 
+.lofi-scene-layer,
+.lofi-dim-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100lvh;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.lofi-scene-layer {
+    z-index: 0;
+}
+
+.lofi-dim-overlay {
+    z-index: 0;
+    transition: background 0.5s ease;
+}
+
+.lofi-scene-media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    image-rendering: pixelated;
+    opacity: 0;
+    transition: opacity 0.65s ease;
+}
+
+.lofi-scene-media.lofi-scene-visible {
+    opacity: 1;
+}
+
 @media (prefers-reduced-motion: no-preference) {
     .lofi-stars { animation: lofi-twinkle 3.8s ease-in-out infinite alternate; }
     .lofi-stars-2 { animation: lofi-twinkle 5.4s ease-in-out -2s infinite alternate; }

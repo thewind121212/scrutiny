@@ -1,8 +1,36 @@
-<!-- Lofi Night Sky & Starfield Backdrop -->
+<!-- Lofi Night Sky & Starfield Fallback Backdrop -->
 <div class="lofi-backdrop" aria-hidden="true">
     <div class="lofi-stars"></div>
     <div class="lofi-stars-2"></div>
 </div>
+
+<!-- Synced home-lofi Scene Background (Poster + Animated Video + Dim Overlay) -->
+<div *ngIf="activeSceneBase" class="lofi-scene-layer" aria-hidden="true">
+    <img class="lofi-scene-media lofi-scene-poster"
+         [src]="activeSceneBase + '.webp'"
+         [class.lofi-scene-visible]="scenePosterLoaded"
+         (load)="onScenePosterLoad()"
+         (error)="onSceneMediaError()"
+         alt="">
+    <video *ngIf="!lofiState?.reducedMotion"
+           #sceneVideo
+           class="lofi-scene-media lofi-scene-video"
+           [class.lofi-scene-visible]="sceneVideoReady"
+           [attr.poster]="activeSceneBase + '.webp'"
+           autoplay
+           loop
+           muted
+           playsinline
+           (playing)="onSceneVideoPlaying()"
+           (error)="onSceneMediaError()">
+        <source [src]="activeSceneBase + '.webm'" type="video/webm">
+        <source [src]="activeSceneBase + '.mp4'" type="video/mp4">
+    </video>
+</div>
+<div *ngIf="activeSceneBase"
+     class="lofi-dim-overlay"
+     [style.background]="dimOverlayBg"
+     aria-hidden="true"></div>
 
 <!-- Wrapper -->
 <div class="wrapper lofi-shell">
@@ -86,6 +114,13 @@
                                     (click)="resyncFromHome()">
                                 <i class="fa-solid fa-rotate mr-1" aria-hidden="true"></i>Pull Home
                             </button>
+                        </div>
+
+                        <div *ngIf="sceneDisplayName"
+                             class="flex items-center justify-between mt-2 pt-2 text-xs lofi-mono lofi-muted"
+                             style="border-top: 1px solid rgba(255,255,255,0.06);">
+                            <span><i class="fa-solid fa-image lofi-accent mr-1" aria-hidden="true"></i>Scene</span>
+                            <span class="text-white">{{ sceneDisplayName }}</span>
                         </div>
                     </div>
                 </mat-menu>
