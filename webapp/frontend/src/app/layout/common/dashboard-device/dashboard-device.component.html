@@ -1,92 +1,138 @@
-<div
-        [ngClass]="{ 'border-green': deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'passed',
-                                'border-red': deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'failed',
-                                 'text-disabled': deviceSummary.device.archived }"
-     class="relative flex flex-col flex-auto p-6 pr-3 pb-3 bg-card rounded border-l-4 shadow-md overflow-hidden">
-    <div class="absolute bottom-0 right-0 w-24 h-24 -m-6">
-        <mat-icon class="icon-size-96 opacity-12 text-green"
-                  *ngIf="deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'passed'"
-                  [svgIcon]="'heroicons_outline:check-circle'"></mat-icon>
-        <mat-icon class="icon-size-96 opacity-12 text-red"
-                  *ngIf="deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'failed'"
-                  [svgIcon]="'heroicons_outline:exclamation-circle'"></mat-icon>
-        <mat-icon class="icon-size-96 opacity-12 text-yellow"
-                  *ngIf="deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'unknown'"
-                  [svgIcon]="'heroicons_outline:question-mark-circle'"></mat-icon>
-    </div>
-    <div class="flex items-center">
-        <div class="flex flex-col">
-            <a [routerLink]="'/device/'+ deviceSummary.device.scrutiny_uuid"
-               class="font-bold text-md text-secondary uppercase tracking-wider">{{deviceSummary.device | deviceTitle:config.dashboard_display}}</a>
-            <div [ngClass]="classDeviceLastUpdatedOn(deviceSummary)" class="font-medium text-sm" *ngIf="deviceSummary.smart">
-                Last Updated on {{deviceSummary.smart.collector_date | date:'MMMM dd, yyyy - HH:mm' }}
+<div [ngClass]="{
+        'lofi-drive-passed': deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'passed',
+        'lofi-drive-failed': deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'failed',
+        'opacity-60': deviceSummary.device.archived
+     }"
+     class="lofi-glass-panel lofi-interactive-hover lofi-drive-card relative flex flex-col flex-auto p-5 overflow-hidden">
+
+    <!-- Top Row: Drive Icon, Name, Status Pill, Menu -->
+    <div class="flex items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+            <a [routerLink]="'/device/' + deviceSummary.device.scrutiny_uuid"
+               class="lofi-drive-icon shrink-0"
+               title="Inspect drive details">
+                <i class="fa-solid"
+                   [ngClass]="deviceSummary.device.device_protocol === 'NVMe' ? 'fa-microchip' : 'fa-hard-drive'"
+                   aria-hidden="true"></i>
+            </a>
+            <div class="flex flex-col min-w-0">
+                <a [routerLink]="'/device/' + deviceSummary.device.scrutiny_uuid"
+                   class="lofi-drive-title truncate">
+                    {{ deviceSummary.device | deviceTitle:config.dashboard_display }}
+                </a>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                    <span class="lofi-mono text-xs lofi-muted">/dev/{{ deviceSummary.device.device_name }}</span>
+                    <span *ngIf="deviceSummary.device.device_protocol" class="lofi-proto-chip lofi-mono">
+                        {{ deviceSummary.device.device_protocol }}
+                    </span>
+                    <span *ngIf="deviceSummary.smart?.collector_date" class="text-xs lofi-muted">
+                        · {{ deviceSummary.smart.collector_date | date:'MMM dd, HH:mm' }}
+                    </span>
+                </div>
             </div>
         </div>
-        <div class="ml-auto" *ngIf="deviceSummary.device">
-            <mat-icon *ngIf="deviceSummary.device.archived"
-                      [svgIcon]="'archive'"></mat-icon>
+
+        <div class="flex items-center gap-1 shrink-0">
+            <span class="lofi-badge"
+                  [ngClass]="{
+                      'lofi-badge-passed': deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'passed',
+                      'lofi-badge-failed': deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'failed',
+                      'lofi-badge-warn': deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'unknown'
+                  }">
+                <span class="lofi-dot"
+                      [style.background]="deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'passed' ? '#6ee7b7' : (deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) == 'failed' ? '#fda4af' : '#fde68a')"></span>
+                <span>{{ deviceSummary.smart?.collector_date ? (deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) | titlecase) : 'No Data' }}</span>
+            </span>
+
             <button mat-icon-button
-                    [matMenuTriggerFor]="previousStatementMenu">
+                    *ngIf="deviceSummary.device"
+                    [matMenuTriggerFor]="previousStatementMenu"
+                    class="lofi-muted"
+                    style="width: 32px; height: 32px; line-height: 32px;">
                 <mat-icon [svgIcon]="'more_vert'"></mat-icon>
             </button>
             <mat-menu #previousStatementMenu="matMenu">
-                <a mat-menu-item [routerLink]="'/device/'+ deviceSummary.device.scrutiny_uuid">
-                                <span class="flex items-center">
-                                    <mat-icon class="icon-size-20 mr-3"
-                                              [svgIcon]="'assessment'"></mat-icon>
-                                    <span>View Details</span>
-                                </span>
+                <a mat-menu-item [routerLink]="'/device/' + deviceSummary.device.scrutiny_uuid">
+                    <span class="flex items-center">
+                        <mat-icon class="icon-size-20 mr-3" [svgIcon]="'assessment'"></mat-icon>
+                        <span>View Details</span>
+                    </span>
                 </a>
-                <a mat-menu-item
-                   (click)="openArchiveDialog()">
-                                <span class="flex items-center">
-                                    <mat-icon class="icon-size-20 mr-3"
-                                              [svgIcon]="deviceSummary.device.archived ? 'unarchive':'archive'"></mat-icon>
-                                    <span>{{deviceSummary.device.archived ? "Unarchive" : "Archive"}} Device</span>
-                                </span>
+                <a mat-menu-item (click)="openArchiveDialog()">
+                    <span class="flex items-center">
+                        <mat-icon class="icon-size-20 mr-3" [svgIcon]="deviceSummary.device.archived ? 'unarchive' : 'archive'"></mat-icon>
+                        <span>{{ deviceSummary.device.archived ? "Unarchive" : "Archive" }} Device</span>
+                    </span>
                 </a>
                 <a mat-menu-item (click)="openDeleteDialog()">
-                                <span class="flex items-center">
-                                    <mat-icon class="icon-size-20 mr-3"
-                                              [svgIcon]="'delete_forever'"></mat-icon>
-                                    <span>Delete Device</span>
-                                </span>
+                    <span class="flex items-center">
+                        <mat-icon class="icon-size-20 mr-3" [svgIcon]="'delete_forever'"></mat-icon>
+                        <span>Delete Device</span>
+                    </span>
                 </a>
             </mat-menu>
         </div>
     </div>
-    <div class="flex flex-row flex-wrap mt-4 -mx-6">
-        <div class="flex flex-col mx-6 my-3 xs:w-full">
-            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Status</div>
-            <div class="mt-2 font-medium text-3xl leading-none"
-                 *ngIf="deviceSummary.smart?.collector_date; else unknownStatus">{{ deviceStatusForModelWithThreshold(deviceSummary.device, !!deviceSummary.smart, config.metrics.status_threshold) | titlecase}}</div>
-            <ng-template #unknownStatus><div class="mt-2 font-medium text-3xl leading-none">No Data</div></ng-template>
+
+    <!-- Health & Hardware Metrics Grid -->
+    <div class="lofi-drive-metrics mt-4">
+        <div class="lofi-metric-tile">
+            <div class="lofi-metric-label">Temp</div>
+            <div class="lofi-metric-val lofi-mono" *ngIf="deviceSummary.smart?.collector_date; else unknownTemp">
+                {{ deviceSummary.smart?.temp | temperature:config.temperature_unit:true }}
+            </div>
+            <ng-template #unknownTemp><div class="lofi-metric-val lofi-mono">--</div></ng-template>
         </div>
-        <div class="flex flex-col mx-6 my-3 xs:w-full">
-            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Temperature</div>
-            <div class="mt-2 font-medium text-3xl leading-none"
-                 *ngIf="deviceSummary.smart?.collector_date; else unknownTemp">{{ deviceSummary.smart?.temp | temperature:config.temperature_unit:true }}</div>
-            <ng-template #unknownTemp><div class="mt-2 font-medium text-3xl leading-none">--</div></ng-template>
+
+        <div class="lofi-metric-tile">
+            <div class="lofi-metric-label">Capacity</div>
+            <div class="lofi-metric-val lofi-mono">
+                {{ deviceSummary.device.capacity | fileSize:config.file_size_si_units }}
+            </div>
         </div>
-        <div class="flex flex-col mx-6 my-3 xs:w-full">
-            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Capacity</div>
-            <div
-                class="mt-2 font-medium text-3xl leading-none">{{ deviceSummary.device.capacity | fileSize:config.file_size_si_units}}</div>
-        </div>
-        <div class="flex flex-col mx-6 my-3 xs:w-full">
-            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Powered On</div>
-            <div class="mt-2 font-medium text-3xl leading-none" *ngIf="deviceSummary.smart?.power_on_hours; else unknownPoweredOn">{{ deviceSummary.smart?.power_on_hours | deviceHours:config.powered_on_hours_unit:{ round: true, largest: 1, units: ['y', 'd', 'h'] } }}</div>
-            <ng-template #unknownPoweredOn><div class="mt-2 font-medium text-3xl leading-none">--</div></ng-template>
-        </div>
-        <div class="flex flex-col mx-6 my-3 xs:w-full" *ngIf="deviceIO?.current">
-            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Read</div>
-            <div class="mt-2 font-medium text-3xl leading-none">{{ deviceIO.current.read_bytes_per_sec | transferRate:config.file_size_si_units }}</div>
-            <div class="mt-1 text-xs text-hint">{{ deviceIO.current.read_iops | number:'1.0-1' }} IOPS</div>
-        </div>
-        <div class="flex flex-col mx-6 my-3 xs:w-full" *ngIf="deviceIO?.current">
-            <div class="font-semibold text-xs text-hint uppercase tracking-wider leading-none">Write</div>
-            <div class="mt-2 font-medium text-3xl leading-none">{{ deviceIO.current.write_bytes_per_sec | transferRate:config.file_size_si_units }}</div>
-            <div class="mt-1 text-xs text-hint">{{ deviceIO.current.write_iops | number:'1.0-1' }} IOPS · {{ deviceIO.current.utilization_pct | number:'1.0-1' }}% busy</div>
+
+        <div class="lofi-metric-tile">
+            <div class="lofi-metric-label">Powered On</div>
+            <div class="lofi-metric-val lofi-mono" *ngIf="deviceSummary.smart?.power_on_hours; else unknownPoweredOn">
+                {{ deviceSummary.smart?.power_on_hours | deviceHours:config.powered_on_hours_unit:{ round: true, largest: 1, units: ['y', 'd', 'h'] } }}
+            </div>
+            <ng-template #unknownPoweredOn><div class="lofi-metric-val lofi-mono">--</div></ng-template>
         </div>
     </div>
+
+    <!-- Live Read / Write Strip -->
+    <div *ngIf="deviceIO?.current" class="lofi-io-strip mt-3">
+        <div class="lofi-io-row">
+            <div class="lofi-io-cell">
+                <div class="lofi-metric-label">
+                    <i class="fa-solid fa-arrow-down lofi-highlight mr-1" aria-hidden="true"></i>Read
+                </div>
+                <div class="lofi-io-speed lofi-mono lofi-highlight">
+                    {{ deviceIO.current.read_bytes_per_sec | transferRate:config.file_size_si_units }}
+                </div>
+                <div class="lofi-mono text-xs lofi-muted mt-1">{{ deviceIO.current.read_iops | number:'1.0-1' }} IOPS</div>
+            </div>
+
+            <div class="lofi-io-cell">
+                <div class="lofi-metric-label">
+                    <i class="fa-solid fa-arrow-up lofi-accent mr-1" aria-hidden="true"></i>Write
+                </div>
+                <div class="lofi-io-speed lofi-mono lofi-accent">
+                    {{ deviceIO.current.write_bytes_per_sec | transferRate:config.file_size_si_units }}
+                </div>
+                <div class="lofi-mono text-xs lofi-muted mt-1">{{ deviceIO.current.write_iops | number:'1.0-1' }} IOPS</div>
+            </div>
+        </div>
+
+        <div class="mt-2">
+            <div class="flex items-center justify-between text-xs lofi-mono lofi-muted">
+                <span>Disk Busy</span>
+                <span>{{ deviceIO.current.utilization_pct | number:'1.0-1' }}%</span>
+            </div>
+            <div class="lofi-busy-track">
+                <div class="lofi-busy-fill" [style.width.%]="deviceIO.current.utilization_pct"></div>
+            </div>
+        </div>
+    </div>
+
 </div>

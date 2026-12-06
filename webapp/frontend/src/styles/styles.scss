@@ -1,20 +1,415 @@
 // -----------------------------------------------------------------------------------------------------
-// @ You can use this file to import custom styles.
-//
-// @ Styles from this file will override anything from 'vendors.scss' file allowing customizations and
-//  modifications of third party libraries.
+// @ home-lofi Design System for Check Disk (Scrutiny)
 // -----------------------------------------------------------------------------------------------------
 
-.treo-theme-dark {
+:root {
+    --color-lofi-base: #1a1a2e;
+    --color-lofi-surface: #2a2a4a;
+    --color-lofi-primary: #ff8a5c;
+    --color-lofi-secondary: #e56b6f;
+    --color-lofi-highlight: #fce38a;
+    --color-lofi-primary-rgb: 255, 138, 92;
+    --color-lofi-secondary-rgb: 229, 107, 111;
+    --color-lofi-highlight-rgb: 252, 227, 138;
+    --color-lofi-text: #e2e2e2;
+    --color-lofi-muted: #8b8b9f;
+    --color-lofi-green: #5eead4;
+    --color-lofi-red: #fb7185;
+    --color-lofi-yellow: #fcd34d;
+    --font-lofi-sans: 'Work Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-lofi-mono: 'Space Mono', 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+html {
+    background-color: var(--color-lofi-base);
+    color: var(--color-lofi-text);
+    color-scheme: dark;
+}
+
+body.lofi-app {
+    background-color: var(--color-lofi-base) !important;
+    color: var(--color-lofi-text) !important;
+    font-family: var(--font-lofi-sans) !important;
+    -webkit-font-smoothing: antialiased;
+}
+
+body.lofi-app ::selection {
+    background: var(--color-lofi-primary);
+    color: var(--color-lofi-base);
+}
+
+/* Custom thin lofi scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #1a1a2e; }
+::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-lofi-primary); }
+
+/* -----------------------------------------------------------------------------------------------------
+ * @ Night sky + twinkling starfield backdrop (from home-lofi/app/globals.css)
+ * ----------------------------------------------------------------------------------------------------- */
+.lofi-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 50% 115%, rgba(var(--color-lofi-secondary-rgb), 0.32), transparent 62%),
+        radial-gradient(ellipse at 85% 15%, rgba(var(--color-lofi-primary-rgb), 0.14), transparent 50%),
+        linear-gradient(to bottom, #0d0d1f 0%, #1a1a2e 50%, #2a2a4a 85%, #3a2d4d 100%);
+}
+
+.lofi-stars,
+.lofi-stars-2 {
+    position: absolute;
+    inset: 0;
+    background-image:
+        radial-gradient(#ffffff 1px, transparent 1.5px),
+        radial-gradient(var(--color-lofi-highlight) 1px, transparent 1.5px),
+        radial-gradient(#cfd8ff 0.8px, transparent 1.3px),
+        radial-gradient(#ffffff 1.2px, transparent 1.7px);
+    background-size: 137px 113px, 211px 173px, 263px 241px, 379px 331px;
+    background-position: 0 0, 61px 47px, 113px 89px, 197px 151px;
+    background-repeat: repeat;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 85%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 85%);
+}
+
+.lofi-stars-2 {
+    background-size: 173px 149px, 97px 131px, 307px 283px, 229px 199px;
+    background-position: 41px 23px, 13px 89px, 151px 37px, 83px 167px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .lofi-stars { animation: lofi-twinkle 3.8s ease-in-out infinite alternate; }
+    .lofi-stars-2 { animation: lofi-twinkle 5.4s ease-in-out -2s infinite alternate; }
+}
+
+@keyframes lofi-twinkle {
+    from { opacity: 0.3; }
+    to { opacity: 0.9; }
+}
+
+@keyframes lofi-card-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.985); }
+    to { opacity: 1; transform: none; }
+}
+
+/* -----------------------------------------------------------------------------------------------------
+ * @ Reusable home-lofi utilities
+ * ----------------------------------------------------------------------------------------------------- */
+.lofi-glass-panel {
+    background: rgba(42, 42, 74, 0.72) !important;
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.32) !important;
+    border-radius: 1.25rem !important;
+    animation: lofi-card-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@media (max-width: 1023px), (pointer: coarse) {
+    .lofi-glass-panel {
+        backdrop-filter: none;
+        background: rgba(42, 42, 74, 0.88) !important;
+    }
+}
+
+.lofi-interactive-hover {
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.lofi-interactive-hover:hover {
+    transform: translateY(-2px);
+    border-color: rgba(var(--color-lofi-primary-rgb), 0.35) !important;
+    box-shadow: 0 14px 30px -6px rgba(var(--color-lofi-primary-rgb), 0.2), 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+}
+
+.lofi-mono {
+    font-family: var(--font-lofi-mono) !important;
+}
+
+.lofi-accent {
+    color: var(--color-lofi-primary) !important;
+}
+
+.lofi-highlight {
+    color: var(--color-lofi-highlight) !important;
+}
+
+.lofi-muted {
+    color: var(--color-lofi-muted) !important;
+}
+
+.lofi-neon-text {
+    text-shadow:
+        0 0 12px rgba(var(--color-lofi-primary-rgb), 0.45),
+        0 0 24px rgba(var(--color-lofi-primary-rgb), 0.22);
+}
+
+.lofi-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    height: 36px;
+    padding: 0 0.9rem;
+    border-radius: 9999px;
+    background: rgba(26, 26, 46, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--color-lofi-text);
+    font-family: var(--font-lofi-sans);
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.lofi-pill:hover {
+    border-color: rgba(var(--color-lofi-primary-rgb), 0.5);
+    background: rgba(var(--color-lofi-primary-rgb), 0.12);
+    color: #ffffff;
+}
+
+.lofi-pill.lofi-pill-active {
+    background: var(--color-lofi-primary);
+    border-color: transparent;
+    color: var(--color-lofi-base);
+    font-weight: 700;
+}
+
+.lofi-pill.lofi-pill-active:hover {
+    filter: brightness(1.06);
+    color: var(--color-lofi-base);
+}
+
+.lofi-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    font-family: var(--font-lofi-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.lofi-badge-passed {
+    background: rgba(52, 211, 153, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #6ee7b7;
+}
+
+.lofi-badge-failed {
+    background: rgba(251, 113, 133, 0.16);
+    border: 1px solid rgba(251, 113, 133, 0.4);
+    color: #fda4af;
+}
+
+.lofi-badge-warn {
+    background: rgba(252, 211, 77, 0.14);
+    border: 1px solid rgba(252, 211, 77, 0.38);
+    color: #fde68a;
+}
+
+.lofi-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    display: inline-block;
+}
+
+.lofi-dot-live {
+    background: var(--color-lofi-primary);
+    box-shadow: 0 0 8px rgba(var(--color-lofi-primary-rgb), 0.85);
+}
+
+.lofi-metric-tile {
+    background: rgba(26, 26, 46, 0.46);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 0.85rem;
+    padding: 0.7rem 0.85rem;
+    transition: border-color 0.2s ease;
+}
+
+.lofi-metric-tile:hover {
+    border-color: rgba(var(--color-lofi-primary-rgb), 0.25);
+}
+
+.lofi-busy-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+    margin-top: 0.45rem;
+}
+
+.lofi-busy-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, var(--color-lofi-highlight), var(--color-lofi-primary));
+    transition: width 0.35s ease;
+}
+
+/* -----------------------------------------------------------------------------------------------------
+ * @ Theme swatch menu
+ * ----------------------------------------------------------------------------------------------------- */
+.lofi-theme-menu {
+    padding: 0.75rem 0.9rem;
+    min-width: 240px;
+}
+
+.lofi-theme-swatches {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.lofi-swatch-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.55rem;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(26, 26, 46, 0.55);
+    color: var(--color-lofi-text);
+    font-size: 0.75rem;
+    font-family: var(--font-lofi-sans);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.lofi-swatch-btn:hover {
+    border-color: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.lofi-swatch-btn.active {
+    border-color: var(--color-lofi-primary);
+    background: rgba(var(--color-lofi-primary-rgb), 0.16);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.lofi-swatch-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+}
+
+/* -----------------------------------------------------------------------------------------------------
+ * @ Angular Material + Treo Dark Glass Overrides
+ * ----------------------------------------------------------------------------------------------------- */
+body.lofi-app {
+    .text-secondary {
+        color: #c7c7dc !important;
+    }
+
+    .text-hint {
+        color: var(--color-lofi-muted) !important;
+    }
+
+    .bg-card {
+        background-color: rgba(42, 42, 74, 0.72) !important;
+    }
+
+    treo-card {
+        background: rgba(42, 42, 74, 0.72) !important;
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        border-radius: 1.25rem !important;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.32) !important;
+    }
+
+    .mat-menu-panel {
+        background: rgba(26, 26, 46, 0.96) !important;
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 1rem !important;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55) !important;
+        color: var(--color-lofi-text) !important;
+    }
+
+    .mat-menu-item {
+        color: var(--color-lofi-text) !important;
+        font-family: var(--font-lofi-sans) !important;
+    }
+
+    .mat-menu-item:hover:not([disabled]) {
+        background: rgba(var(--color-lofi-primary-rgb), 0.14) !important;
+        color: #ffffff !important;
+    }
+
+    .mat-dialog-container {
+        background: rgba(26, 26, 46, 0.96) !important;
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 1.25rem !important;
+        color: var(--color-lofi-text) !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6) !important;
+    }
+
+    .mat-table {
+        background: transparent !important;
+        color: var(--color-lofi-text) !important;
+        font-family: var(--font-lofi-sans) !important;
+    }
+
+    th.mat-header-cell {
+        background: rgba(26, 26, 46, 0.65) !important;
+        color: var(--color-lofi-muted) !important;
+        border-color: rgba(255, 255, 255, 0.07) !important;
+        font-family: var(--font-lofi-mono) !important;
+        font-size: 0.72rem !important;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+
+    td.mat-cell,
+    td.mat-footer-cell {
+        color: var(--color-lofi-text) !important;
+        border-color: rgba(255, 255, 255, 0.06) !important;
+    }
+
+    tr.attribute-row:hover {
+        background: rgba(var(--color-lofi-primary-rgb), 0.07) !important;
+    }
+
     .yellow-50 {
-        background-color: #242b38 !important;
+        background-color: rgba(var(--color-lofi-primary-rgb), 0.08) !important;
 
-        .mat-icon {
-            color: #0694a2 !important;
-        }
-
+        .mat-icon,
         .text-secondary {
-            color: #0694a2 !important
+            color: var(--color-lofi-highlight) !important;
         }
+    }
+
+    .mat-tooltip {
+        background: rgba(13, 13, 31, 0.96) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        font-family: var(--font-lofi-mono) !important;
+        font-size: 0.72rem !important;
+    }
+
+    .mat-stroked-button,
+    .mat-button {
+        font-family: var(--font-lofi-sans) !important;
+    }
+
+    .apexcharts-tooltip.apexcharts-theme-dark {
+        background: rgba(26, 26, 46, 0.94) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+        font-family: var(--font-lofi-mono) !important;
+    }
+
+    .apexcharts-tooltip.apexcharts-theme-dark .apexcharts-tooltip-title {
+        background: rgba(42, 42, 74, 0.85) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        color: var(--color-lofi-highlight) !important;
     }
 }

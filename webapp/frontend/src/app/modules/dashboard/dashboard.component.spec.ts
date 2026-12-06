@@ -4,6 +4,7 @@ import {Router} from '@angular/router';
 import {DashboardComponent} from './dashboard.component';
 import {DashboardService} from './dashboard.service';
 import {ScrutinyConfigService} from 'app/core/config/scrutiny-config.service';
+import {LofiThemeService} from 'app/core/lofi/lofi-theme.service';
 import {DeviceSummaryModel} from 'app/core/models/device-summary-model';
 
 describe('DashboardComponent', () => {
@@ -21,6 +22,7 @@ describe('DashboardComponent', () => {
         component = new DashboardComponent(
             jasmine.createSpyObj('DashboardService', ['getSummaryData', 'getSummaryTempData', 'getSummaryIOData']) as DashboardService,
             jasmine.createSpyObj('ScrutinyConfigService', ['config']) as ScrutinyConfigService,
+            { current: { primary: '#ff8a5c', secondary: '#e56b6f', highlight: '#fce38a' } } as unknown as LofiThemeService,
             jasmine.createSpyObj('MatDialog', ['open']) as MatDialog,
             jasmine.createSpyObj('Router', ['navigate']) as Router,
             jasmine.createSpyObj('ChangeDetectorRef', ['markForCheck']) as ChangeDetectorRef,

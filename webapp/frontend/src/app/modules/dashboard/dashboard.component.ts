@@ -16,6 +16,7 @@ import {MatDialog} from '@angular/material/dialog';
 import {DashboardSettingsComponent} from 'app/layout/common/dashboard-settings/dashboard-settings.component';
 import {AppConfig, normalizeTemperatureDuration} from 'app/core/config/app.config';
 import {ScrutinyConfigService} from 'app/core/config/scrutiny-config.service';
+import {LofiState, LofiThemeService} from 'app/core/lofi/lofi-theme.service';
 import {Router} from '@angular/router';
 import {TemperaturePipe} from 'app/shared/temperature.pipe';
 import {TransferRatePipe} from 'app/shared/transfer-rate.pipe';
@@ -40,6 +41,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
     liveIOPaused = false;
     tempDurationKey = 'week'
     config: AppConfig;
+    lofiState: LofiState;
     showArchived: boolean;
 
     // Private
@@ -59,6 +61,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
     constructor(
         private _dashboardService: DashboardService,
         private _configService: ScrutinyConfigService,
+        private _lofiThemeService: LofiThemeService,
         public dialog: MatDialog,
         private router: Router,
         private _cdr: ChangeDetectorRef,
@@ -66,7 +69,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
     {
         // Set the private defaults
         this._unsubscribeAll = new Subject();
-
+        this.lofiState = this._lofiThemeService.current;
     }
 
     // -----------------------------------------------------------------------------------------------------
@@ -124,6 +127,20 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                 this._prepareChartData();
                 this._updateIOChart();
                 this._cdr.markForCheck();
+            });
+
+        // Subscribe to home-lofi accent color changes
+        this._lofiThemeService.state$
+            .pipe(takeUntil(this._unsubscribeAll))
+            .subscribe((state) => {
+                const changed = !this.lofiState || this.lofiState.primary !== state.primary || this.lofiState.highlight !== state.highlight;
+                this.lofiState = state;
+                if (changed && this.summaryData) {
+                    this._prepareChartData();
+                    this.ioChartOptions = null;
+                    this._updateIOChart();
+                    this._cdr.markForCheck();
+                }
             });
 
         // Poll live disk I/O every 2 seconds
@@ -230,10 +247,16 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                     enabled: true
                 }
             },
-            colors : ['#667eea', '#9066ea', '#66c0ea', '#66ead2', '#d266ea', '#66ea90'],
+            colors : [
+                this.lofiState?.primary || '#ff8a5c',
+                this.lofiState?.highlight || '#fce38a',
+                this.lofiState?.secondary || '#e56b6f',
+                '#5eead4',
+                '#b69cff',
+                '#5cc8ff'
+            ],
             fill   : {
-                colors : ['#b2bef4', '#c7b2f4', '#b2dff4', '#b2f4e8', '#e8b2f4', '#b2f4c7'],
-                opacity: 0.5,
+                opacity: 0.35,
                 type   : 'gradient'
             },
             series : this._deviceDataTemperatureSeries(),
@@ -311,9 +334,16 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                     enabled: true
                 }
             },
-            colors: ['#38bdf8', '#f59e0b', '#34d399', '#f472b6', '#a78bfa', '#fb7185'],
+            colors: [
+                this.lofiState?.highlight || '#fce38a',
+                this.lofiState?.primary || '#ff8a5c',
+                '#5eead4',
+                this.lofiState?.secondary || '#e56b6f',
+                '#b69cff',
+                '#5cc8ff'
+            ],
             fill: {
-                opacity: 0.35,
+                opacity: 0.32,
                 type: 'gradient'
             },
             series: series,

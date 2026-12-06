@@ -4,7 +4,8 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { TreoMediaWatcherService } from '@treo/services/media-watcher';
 import { TreoNavigationService } from '@treo/components/navigation';
-import {versionInfo} from 'environments/versions';
+import { LOFI_THEME_PRESETS, LofiState, LofiThemeKey, LofiThemeService } from 'app/core/lofi/lofi-theme.service';
+import { versionInfo } from 'environments/versions';
 
 @Component({
     selector     : 'material-layout',
@@ -17,6 +18,8 @@ export class MaterialLayoutComponent implements OnInit, OnDestroy
     appVersion: string;
     data: any;
     isScreenSmall: boolean;
+    lofiState: LofiState;
+    themePresets = LOFI_THEME_PRESETS;
 
     @HostBinding('class.fixed-header')
     fixedHeader: boolean;
@@ -24,97 +27,94 @@ export class MaterialLayoutComponent implements OnInit, OnDestroy
     @HostBinding('class.fixed-footer')
     fixedFooter: boolean;
 
-    // Private
     private _unsubscribeAll: Subject<void>;
 
-    /**
-     * Constructor
-     *
-     * @param {ActivatedRoute} _activatedRoute
-     * @param {TreoMediaWatcherService} _treoMediaWatcherService
-     * @param {TreoNavigationService} _treoNavigationService
-     * @param {Router} _router
-     */
     constructor(
         private _activatedRoute: ActivatedRoute,
         private _treoMediaWatcherService: TreoMediaWatcherService,
         private _treoNavigationService: TreoNavigationService,
+        private _lofiThemeService: LofiThemeService,
         private _router: Router
     )
     {
-        // Set the private defaults
         this._unsubscribeAll = new Subject();
-
-        // Set the defaults
         this.fixedHeader = false;
         this.fixedFooter = false;
-
-        this.appVersion = versionInfo.version
+        this.appVersion = versionInfo.version;
+        this.lofiState = this._lofiThemeService.current;
     }
 
-    // -----------------------------------------------------------------------------------------------------
-    // @ Accessors
-    // -----------------------------------------------------------------------------------------------------
-
-    /**
-     * Getter for current year
-     */
     get currentYear(): number
     {
         return new Date().getFullYear();
     }
 
-    // -----------------------------------------------------------------------------------------------------
-    // @ Lifecycle hooks
-    // -----------------------------------------------------------------------------------------------------
+    get themeLabel(): string
+    {
+        if (!this.lofiState) {
+            return 'Sunset';
+        }
+        if (this.lofiState.theme === 'custom') {
+            return 'Custom';
+        }
+        const match = this.themePresets.find((p) => p.key === this.lofiState.theme);
+        return match ? match.label : 'Sunset';
+    }
 
-    /**
-     * On init
-     */
+    get signInUrl(): string
+    {
+        return this._lofiThemeService.buildSignInUrl();
+    }
+
     ngOnInit(): void
     {
-        // Subscribe to the resolved route data
-        this._activatedRoute.data.subscribe((data: Data) => {
-            this.data = data.initialData;
-        });
+        this._activatedRoute.data
+            .pipe(takeUntil(this._unsubscribeAll))
+            .subscribe((data: Data) => {
+                this.data = data.initialData;
+            });
 
-        // Subscribe to media changes
         this._treoMediaWatcherService.onMediaChange$
             .pipe(takeUntil(this._unsubscribeAll))
             .subscribe(({matchingAliases}) => {
-
-                // Check if the breakpoint is 'lt-md'
                 this.isScreenSmall = matchingAliases.includes('lt-md');
+            });
+
+        this._lofiThemeService.state$
+            .pipe(takeUntil(this._unsubscribeAll))
+            .subscribe((state) => {
+                this.lofiState = state;
             });
     }
 
-    /**
-     * On destroy
-     */
     ngOnDestroy(): void
     {
-        // Unsubscribe from all subscriptions
         this._unsubscribeAll.next();
         this._unsubscribeAll.complete();
     }
 
-    // -----------------------------------------------------------------------------------------------------
-    // @ Public methods
-    // -----------------------------------------------------------------------------------------------------
+    selectTheme(key: LofiThemeKey): void
+    {
+        this._lofiThemeService.setTheme(key);
+    }
 
-    /**
-     * Toggle navigation
-     *
-     * @param key
-     */
+    onCustomColor(event: Event): void
+    {
+        const input = event.target as HTMLInputElement;
+        if (input?.value) {
+            this._lofiThemeService.setTheme('custom', input.value);
+        }
+    }
+
+    resyncFromHome(): void
+    {
+        this._lofiThemeService.syncFromHome();
+    }
+
     toggleNavigation(key): void
     {
-        // Get the navigation
         const navigation = this._treoNavigationService.getComponent(key);
-
-        if ( navigation )
-        {
-            // Toggle the opened status
+        if (navigation) {
             navigation.toggle();
         }
     }

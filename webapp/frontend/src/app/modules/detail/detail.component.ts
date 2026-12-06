@@ -9,6 +9,7 @@ import {MatSort} from '@angular/material/sort';
 import {MatTableDataSource} from '@angular/material/table';
 import {of, Subject, timer} from 'rxjs';
 import {ScrutinyConfigService} from 'app/core/config/scrutiny-config.service';
+import {LofiState, LofiThemeService} from 'app/core/lofi/lofi-theme.service';
 import {animate, state, style, transition, trigger} from '@angular/animations';
 import {formatDate} from '@angular/common';
 import {catchError, filter, switchMap, takeUntil} from 'rxjs/operators';
@@ -55,10 +56,12 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
         private _detailService: DetailService,
         public dialog: MatDialog,
         private _configService: ScrutinyConfigService,
+        private _lofiThemeService: LofiThemeService,
         @Inject(LOCALE_ID) public locale: string
     ) {
         // Set the private defaults
         this._unsubscribeAll = new Subject();
+        this.lofiState = this._lofiThemeService.current;
 
         // Set the defaults
         this.smartAttributeDataSource = new MatTableDataSource();
@@ -70,6 +73,7 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     config: AppConfig;
+    lofiState: LofiState;
 
     onlyCritical = true;
     // data: any;
@@ -116,6 +120,18 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
             .subscribe((config: AppConfig) => {
 
                 this.config = config;
+            });
+
+        // Subscribe to home-lofi theme updates
+        this._lofiThemeService.state$
+            .pipe(takeUntil(this._unsubscribeAll))
+            .subscribe((state) => {
+                const changed = !this.lofiState || this.lofiState.primary !== state.primary || this.lofiState.highlight !== state.highlight;
+                this.lofiState = state;
+                if (changed && this.deviceIO) {
+                    this.ioChartOptions = null;
+                    this._updateDeviceIOChart();
+                }
             });
 
         // Get the data
@@ -531,7 +547,10 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
                     enabled: true
                 }
             },
-            colors: ['#38bdf8', '#f59e0b'],
+            colors: [
+                this.lofiState?.highlight || '#fce38a',
+                this.lofiState?.primary || '#ff8a5c'
+            ],
             fill: {
                 opacity: 0.35,
                 type: 'gradient'
@@ -542,7 +561,7 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
                 width: 2
             },
             tooltip: {
-                theme: this.determineTheme(this.config),
+                theme: 'dark',
                 shared: true,
                 intersect: false,
                 x: {

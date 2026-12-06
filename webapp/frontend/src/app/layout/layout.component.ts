@@ -5,6 +5,7 @@ import {MatSlideToggleChange} from '@angular/material/slide-toggle';
 import {Subject} from 'rxjs';
 import {filter, takeUntil} from 'rxjs/operators';
 import {ScrutinyConfigService} from 'app/core/config/scrutiny-config.service';
+import {LofiThemeService} from 'app/core/lofi/lofi-theme.service';
 import {TreoDrawerService} from '@treo/components/drawer';
 import {Layout} from 'app/layout/layout.types';
 import {AppConfig, Theme} from 'app/core/config/app.config';
@@ -36,6 +37,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     constructor(
         private _activatedRoute: ActivatedRoute,
         private _scrutinyConfigService: ScrutinyConfigService,
+        private _lofiThemeService: LofiThemeService,
         private _treoDrawerService: TreoDrawerService,
         @Inject(DOCUMENT) private _document: any,
         private _router: Router
@@ -57,6 +59,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
      */
     ngOnInit(): void
     {
+        // Boot home-lofi theme & Authelia sync
+        this._lofiThemeService.init();
+
+        // Keep dark Material tokens active for the home-lofi glass shell
+        this._document.body.classList.remove('treo-theme-light');
+        this._document.body.classList.add('treo-theme-dark', 'lofi-app');
+
         // Subscribe to config changes
         this._scrutinyConfigService.config$
             .pipe(takeUntil(this._unsubscribeAll))
@@ -66,18 +75,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
                 this.config = config;
 
                 // Store the theme
-                this.theme = config.theme;
-
-                // Update the selected theme class name on body
-                const themeName = 'treo-theme-' + this.determineTheme(config);
-                this._document.body.classList.forEach((className) => {
-                    if ( className.startsWith('treo-theme-') && className !== themeName )
-                    {
-                        this._document.body.classList.remove(className);
-                        this._document.body.classList.add(themeName);
-                        return;
-                    }
-                });
+                this.theme = 'dark';
 
                 // Update the layout
                 this._updateLayout();

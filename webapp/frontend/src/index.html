@@ -2,10 +2,48 @@
 <html lang="en">
     <head>
         <meta charset="utf-8">
-        <title>scrutiny</title>
+        <title>Check Disk</title>
 
         <script>
             document.write(`<base href="${window.location.pathname.split('/web').slice(0, 1)[0]}/web/"/>`);
+        </script>
+
+        <!-- Pre-paint lofi accent theme (avoids color flash before Angular boots) -->
+        <script>
+            (function () {
+                try {
+                    var THEMES = {
+                        sunset:   ['#ff8a5c', '#e56b6f', '#fce38a'],
+                        sakura:   ['#ff8fb1', '#d16ba5', '#ffd6e7'],
+                        matcha:   ['#8fd694', '#4fa37a', '#e3f2c1'],
+                        ocean:    ['#5cc8ff', '#4f7cff', '#bfe9ff'],
+                        lavender: ['#b69cff', '#8a6bd1', '#e6dcff'],
+                        lemon:    ['#ffd166', '#f4a259', '#fff1b8']
+                    };
+                    var raw = localStorage.getItem('lofi-disk:theme');
+                    var s = raw ? JSON.parse(raw) : {};
+                    var hexRe = /^#[0-9a-f]{6}$/i;
+                    var c = THEMES.sunset;
+                    if (s.theme === 'custom' && hexRe.test(s.custom || '')) {
+                        var h = s.custom.toLowerCase();
+                        var mix = function (to, t) {
+                            return '#' + [1, 3, 5].map(function (i) {
+                                return Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0');
+                            }).join('');
+                        };
+                        c = [h, mix(0, 0.2), mix(255, 0.65)];
+                    } else if (THEMES[s.theme]) {
+                        c = THEMES[s.theme];
+                    }
+                    var r = document.documentElement;
+                    ['primary', 'secondary', 'highlight'].forEach(function (k, i) {
+                        r.style.setProperty('--color-lofi-' + k, c[i]);
+                        var hex = c[i];
+                        var rgb = [1, 3, 5].map(function (idx) { return parseInt(hex.slice(idx, idx + 2), 16); }).join(', ');
+                        r.style.setProperty('--color-lofi-' + k + '-rgb', rgb);
+                    });
+                } catch (e) {}
+            })();
         </script>
 
         <meta name="viewport"
@@ -21,29 +59,29 @@
         <link rel="apple-touch-icon" sizes="144x144" href="apple-icon-144x144.png">
         <link rel="apple-touch-icon" sizes="152x152" href="apple-icon-152x152.png">
         <link rel="apple-touch-icon" sizes="180x180" href="apple-icon-180x180.png">
-        <link rel="icon" type="image/png" sizes="192x192"  href="android-icon-192x192.png">
+        <link rel="icon" type="image/png" sizes="192x192" href="android-icon-192x192.png">
         <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
         <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
         <link rel="manifest" href="./manifest.json" crossorigin="use-credentials">
-        <meta name="msapplication-TileColor" content="#ffffff">
+        <meta name="msapplication-TileColor" content="#1a1a2e">
         <meta name="msapplication-TileImage" content="ms-icon-144x144.png">
-        <meta name="theme-color" content="#ffffff">
+        <meta name="theme-color" content="#1a1a2e">
 
+        <!-- home-lofi Typography & Icons -->
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Work+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+        <link rel="stylesheet"
+              href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+              integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
+              crossorigin="anonymous"
+              referrerpolicy="no-referrer">
 
-        <!-- Fonts -->
-        <link href="assets/fonts/roboto/roboto.css"
-              rel="stylesheet">
-
-        <link href="assets/fonts/ibm-plex-mono/ibm-plex-mono.css"
-              rel="stylesheet">
-
-        <link href="assets/fonts/inter/inter.css"
-              rel="stylesheet">
-
-        <!-- Icon Fonts -->
-        <link href="assets/fonts/material-icons/material-icons.css"
-              rel="stylesheet">
+        <!-- Local fallback & Material Icon Fonts -->
+        <link href="assets/fonts/inter/inter.css" rel="stylesheet">
+        <link href="assets/fonts/ibm-plex-mono/ibm-plex-mono.css" rel="stylesheet">
+        <link href="assets/fonts/material-icons/material-icons.css" rel="stylesheet">
 
         <!-- Splash screen styles -->
         <style>
@@ -53,12 +91,9 @@
                 align-items: center;
                 justify-content: center;
                 position: fixed;
-                top: 0;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                background-color: #1A202E;
-                color: #FBFDFE;
+                inset: 0;
+                background: linear-gradient(to bottom, #0d0d1f 0%, #1a1a2e 55%, #2a2a4a 100%);
+                color: #e2e2e2;
                 z-index: 999999;
                 pointer-events: none;
                 opacity: 1;
@@ -66,62 +101,47 @@
                 transition: opacity 400ms cubic-bezier(0.4, 0, 0.2, 1);
             }
 
-            body treo-splash-screen img {
-                width: 120px;
-                max-width: 120px;
+            body treo-splash-screen .splash-icon {
+                font-size: 44px;
+                color: var(--color-lofi-primary, #ff8a5c);
+                filter: drop-shadow(0 0 18px rgba(var(--color-lofi-primary-rgb, 255, 138, 92), 0.45));
+            }
+
+            body treo-splash-screen .splash-title {
+                margin-top: 14px;
+                font-family: 'Work Sans', sans-serif;
+                font-weight: 600;
+                letter-spacing: 0.06em;
+                font-size: 16px;
+                color: #e2e2e2;
             }
 
             body treo-splash-screen .spinner {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                margin-top: 40px;
-                width: 56px;
+                margin-top: 28px;
+                width: 52px;
             }
 
             body treo-splash-screen .spinner > div {
-                width: 12px;
-                height: 12px;
-                background-color: #F50057;
+                width: 10px;
+                height: 10px;
+                background-color: var(--color-lofi-primary, #ff8a5c);
                 border-radius: 100%;
                 display: inline-block;
-                -webkit-animation: treo-bouncedelay 1s infinite ease-in-out both;
                 animation: treo-bouncedelay 1s infinite ease-in-out both;
             }
 
-            body treo-splash-screen .spinner .bounce1 {
-                -webkit-animation-delay: -0.32s;
-                animation-delay: -0.32s;
-            }
-
-            body treo-splash-screen .spinner .bounce2 {
-                -webkit-animation-delay: -0.16s;
-                animation-delay: -0.16s;
-            }
-
-            @-webkit-keyframes treo-bouncedelay {
-                0%, 80%, 100% {
-                    -webkit-transform: scale(0)
-                }
-                40% {
-                    -webkit-transform: scale(1.0)
-                }
-            }
+            body treo-splash-screen .spinner .bounce1 { animation-delay: -0.32s; }
+            body treo-splash-screen .spinner .bounce2 { animation-delay: -0.16s; }
 
             @keyframes treo-bouncedelay {
-                0%, 80%, 100% {
-                    -webkit-transform: scale(0);
-                    transform: scale(0);
-                }
-                40% {
-                    -webkit-transform: scale(1.0);
-                    transform: scale(1.0);
-                }
+                0%, 80%, 100% { transform: scale(0); }
+                40% { transform: scale(1.0); }
             }
 
-            body:not(.treo-splash-screen-hidden) {
-                overflow: hidden;
-            }
+            body:not(.treo-splash-screen-hidden) { overflow: hidden; }
 
             body.treo-splash-screen-hidden treo-splash-screen {
                 visibility: hidden;
@@ -131,12 +151,12 @@
 
     </head>
 
-    <body class="treo-theme-light">
+    <body class="treo-theme-dark lofi-app">
 
         <!-- Splash screen -->
         <treo-splash-screen>
-            <img src="assets/images/logo/scrutiny-logo-white.svg"
-                 alt="Scrutiny logo">
+            <i class="fa-solid fa-hard-drive splash-icon" aria-hidden="true"></i>
+            <div class="splash-title">Check Disk</div>
             <div class="spinner">
                 <div class="bounce1"></div>
                 <div class="bounce2"></div>

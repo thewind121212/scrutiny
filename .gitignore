@@ -68,3 +68,13 @@ coverage.txt
 /influxdb
 .angular
 web.log
+
+# Local environment, secrets, and deployment overrides
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+*.local
+*.secret
+*.key
+*.pem

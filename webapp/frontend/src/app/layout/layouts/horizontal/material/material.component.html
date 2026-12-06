@@ -1,68 +1,121 @@
-<!-- Navigation -->
-<treo-vertical-navigation class="bg-cool-gray-900 theme-dark"
-                         *ngIf="isScreenSmall"
-                         [appearance]="'classic'"
-                         [mode]="'over'"
-                         [name]="'mainNavigation'"
-                         [navigation]="data.navigation.default"
-                         [opened]="false">
-
-    <div treoVerticalNavigationContentHeader>
-        <a class="logo" routerLink="/dashboard">
-            <img src="assets/images/logo/scrutiny-logo-white-text.png">
-        </a>
-    </div>
-
-</treo-vertical-navigation>
+<!-- Lofi Night Sky & Starfield Backdrop -->
+<div class="lofi-backdrop" aria-hidden="true">
+    <div class="lofi-stars"></div>
+    <div class="lofi-stars-2"></div>
+</div>
 
 <!-- Wrapper -->
-<div class="wrapper">
+<div class="wrapper lofi-shell">
 
-    <!-- Header -->
-    <div class="header">
-
-        <!-- Header container -->
-        <div class="container">
-
-            <!-- Top bar -->
-            <div class="top-bar">
-
-                <!-- Logo -->
-                <a class="logo"
-                     routerLink="/dashboard"
-                     *ngIf="!isScreenSmall">
-                    <img class="logo-text"
-                         src="assets/images/logo/scrutiny-logo-dark-text.png">
-                    <img class="logo-text-on-dark"
-                         src="assets/images/logo/scrutiny-logo-white-text.png">
+    <!-- Floating Glass Header -->
+    <header class="lofi-header">
+        <div class="lofi-header-inner lofi-glass-panel">
+            <!-- Left: Home back link + App Brand -->
+            <div class="lofi-header-left">
+                <a *ngIf="lofiState?.homeUrl"
+                   [href]="lofiState.homeUrl"
+                   class="lofi-pill lofi-home-btn"
+                   title="Back to Home">
+                    <i class="fa-solid fa-house lofi-accent" aria-hidden="true"></i>
+                    <span class="lofi-hide-xs">Home</span>
                 </a>
 
-                <!-- Spacer -->
-                <div class="spacer"></div>
-                <code>{{appVersion}}</code>
-
-                <!-- Shortcuts -->
-<!--                <shortcuts [shortcuts]="data.shortcuts"></shortcuts>-->
-
-                <!-- Notifications -->
-<!--                <notifications [notifications]="data.notifications"></notifications>-->
-
-
-
+                <a routerLink="/dashboard" class="lofi-brand">
+                    <span class="lofi-brand-icon">
+                        <i class="fa-solid fa-hard-drive" aria-hidden="true"></i>
+                    </span>
+                    <span class="lofi-brand-text">
+                        <span class="lofi-brand-title lofi-neon-text">Check Disk</span>
+                        <span class="lofi-brand-sub lofi-mono">v{{appVersion}}</span>
+                    </span>
+                </a>
             </div>
 
+            <!-- Right: Theme Sync Swatch Picker + Authelia Identity -->
+            <div class="lofi-header-right">
+                <!-- Theme Swatch Trigger -->
+                <button type="button"
+                        class="lofi-pill"
+                        [matMenuTriggerFor]="lofiThemeMenu"
+                        title="Theme color (synced with Home when signed in)">
+                    <span class="lofi-swatch-dot" [style.background]="lofiState?.primary"></span>
+                    <span class="lofi-hide-xs">{{ themeLabel }}</span>
+                    <i *ngIf="lofiState?.synced"
+                       class="fa-solid fa-cloud lofi-accent"
+                       style="font-size: 0.72rem;"
+                       title="Synced with Home"
+                       aria-hidden="true"></i>
+                </button>
 
+                <mat-menu #lofiThemeMenu="matMenu">
+                    <div class="lofi-theme-menu" (click)="$event.stopPropagation()">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs uppercase tracking-wider lofi-mono lofi-muted">Lofi Accent</span>
+                            <span *ngIf="lofiState?.synced" class="text-xs lofi-mono lofi-accent">
+                                <i class="fa-solid fa-check mr-1" aria-hidden="true"></i>Synced
+                            </span>
+                            <button *ngIf="!lofiState?.synced && lofiState?.syncStatus !== 'signed-out'"
+                                    type="button"
+                                    class="text-xs lofi-mono lofi-accent cursor-pointer bg-transparent border-0"
+                                    (click)="resyncFromHome()">
+                                Sync
+                            </button>
+                        </div>
+
+                        <div class="lofi-theme-swatches">
+                            <button *ngFor="let preset of themePresets"
+                                    type="button"
+                                    class="lofi-swatch-btn"
+                                    [class.active]="lofiState?.theme === preset.key"
+                                    (click)="selectTheme(preset.key)">
+                                <span class="lofi-swatch-dot" [style.background]="preset.colors[0]"></span>
+                                <span>{{ preset.label }}</span>
+                            </button>
+                        </div>
+
+                        <div class="flex items-center justify-between mt-3 pt-3" style="border-top: 1px solid rgba(255,255,255,0.08);">
+                            <label class="text-xs lofi-muted flex items-center gap-2 cursor-pointer">
+                                <span>Custom</span>
+                                <input type="color"
+                                       [value]="lofiState?.custom || '#ff8a5c'"
+                                       (input)="onCustomColor($event)"
+                                       style="width: 24px; height: 24px; border: none; background: transparent; cursor: pointer;">
+                            </label>
+                            <button type="button"
+                                    class="text-xs lofi-mono lofi-muted hover:text-white bg-transparent border-0 cursor-pointer"
+                                    (click)="resyncFromHome()">
+                                <i class="fa-solid fa-rotate mr-1" aria-hidden="true"></i>Pull Home
+                            </button>
+                        </div>
+                    </div>
+                </mat-menu>
+
+                <!-- Authelia User Pill (Signed In) -->
+                <a *ngIf="lofiState?.user"
+                   [href]="lofiState?.authUrl || '#'"
+                   [target]="lofiState?.authUrl ? '_blank' : '_self'"
+                   rel="noopener"
+                   class="lofi-pill"
+                   title="Signed in via Authelia">
+                    <i class="fa-solid fa-circle-user lofi-accent" aria-hidden="true"></i>
+                    <span class="lofi-mono" style="font-size: 0.78rem;">{{ lofiState.user }}</span>
+                </a>
+
+                <!-- Authelia Sign In Pill (Signed Out) -->
+                <a *ngIf="!lofiState?.user && lofiState?.authUrl"
+                   [href]="signInUrl"
+                   class="lofi-pill"
+                   title="Sign in with Authelia to sync theme from Home">
+                    <i class="fa-solid fa-lock lofi-accent" aria-hidden="true"></i>
+                    <span>Sign in</span>
+                </a>
+            </div>
         </div>
+    </header>
 
-    </div>
-
-    <!-- Content -->
-    <div class="content">
-
-        <!-- *ngIf="true" hack is required here for router-outlet to work correctly. Otherwise,
-             it won't register the changes on the layout and won't update the view. -->
+    <!-- Main Content -->
+    <main class="content lofi-content">
         <router-outlet *ngIf="true"></router-outlet>
-
-    </div>
+    </main>
 
 </div>
