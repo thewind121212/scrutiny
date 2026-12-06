@@ -12,7 +12,7 @@
          (load)="onScenePosterLoad()"
          (error)="onSceneMediaError()"
          alt="">
-    <video *ngIf="!lofiState?.reducedMotion"
+    <video *ngIf="!lofiState?.reducedMotion && scenePosterLoaded"
            #sceneVideo
            class="lofi-scene-media lofi-scene-video"
            [class.lofi-scene-visible]="sceneVideoReady"
@@ -22,12 +22,12 @@
            muted
            playsinline
            (playing)="onSceneVideoPlaying()"
-           (error)="onSceneMediaError()">
+           (canplay)="onSceneVideoCanPlay()">
         <source [src]="activeSceneBase + '.webm'" type="video/webm">
         <source [src]="activeSceneBase + '.mp4'" type="video/mp4">
     </video>
 </div>
-<div *ngIf="activeSceneBase"
+<div *ngIf="activeSceneBase && scenePosterLoaded"
      class="lofi-dim-overlay"
      [style.background]="dimOverlayBg"
      aria-hidden="true"></div>

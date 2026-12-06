@@ -1,6 +1,6 @@
 import {Inject, Injectable} from '@angular/core';
 import {DOCUMENT} from '@angular/common';
-import {HttpClient} from '@angular/common/http';
+import {HttpClient, HttpParams} from '@angular/common/http';
 import {BehaviorSubject, Observable} from 'rxjs';
 import {getBasePath} from 'app/app.routing';
 
@@ -10,6 +10,14 @@ export interface LofiThemePreset {
     key: LofiThemeKey;
     label: string;
     colors: [string, string, string]; // [primary, secondary, highlight]
+}
+
+export interface LofiLocation {
+    id: number;
+    name: string;
+    lat: number;
+    lon: number;
+    tz: string;
 }
 
 export interface LofiState {
@@ -26,6 +34,9 @@ export interface LofiState {
     scenesUrl: string;
     scene: string;
     weather: string;
+    liveWeatherMode: string;
+    isDay: boolean | null;
+    location: LofiLocation | null;
     dim: number;
     reducedMotion: boolean;
 }
@@ -63,6 +74,29 @@ export const LOFI_DAY_SCENES = new Set([
 const VALID_WEATHER = new Set(['signature', 'live', 'clear', 'drizzle', 'rain', 'thunderstorm', 'snow', 'leaves']);
 const SCENE_ID_RE = /^[a-z0-9-]+$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+// WMO weather_code -> scene variant (mirrors home-lofi/lib/settings.js sceneWeather)
+export function sceneWeatherFromWmo(code: any): string {
+    if (!Number.isInteger(code)) {
+        return 'clear';
+    }
+    if (code >= 0 && code <= 3) {
+        return 'clear';
+    }
+    if (code === 45 || code === 48 || (code >= 51 && code <= 57)) {
+        return 'drizzle';
+    }
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) {
+        return 'rain';
+    }
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+        return 'snow';
+    }
+    if (code >= 95 && code <= 99) {
+        return 'thunderstorm';
+    }
+    return 'signature';
+}
 
 export function computeCustomTheme(hex: string): [string, string, string] {
     const clean = HEX_RE.test(hex) ? hex.toLowerCase() : '#ff8a5c';
@@ -102,6 +136,7 @@ function hexToRgbTriplet(hex: string): string {
 export class LofiThemeService {
     private _state$: BehaviorSubject<LofiState>;
     private _initialized = false;
+    private _lastWeatherFetchKey = '';
 
     constructor(
         private _http: HttpClient,
@@ -127,6 +162,9 @@ export class LofiThemeService {
             scenesUrl: saved.scenesUrl,
             scene: saved.scene,
             weather: saved.weather,
+            liveWeatherMode: saved.liveWeatherMode,
+            isDay: null,
+            location: saved.location,
             dim: saved.dim,
             reducedMotion: saved.reducedMotion || sysReduced,
         });
@@ -195,6 +233,7 @@ export class LofiThemeService {
                 const remoteWeather = vals['settings.weather'];
                 const remoteDim = vals['settings.dim'];
                 const remoteMotion = vals['settings.motion'];
+                const remoteLoc = vals['location'];
 
                 const nextTheme = this._validThemeKey(remoteTheme) ? remoteTheme : this.current.theme;
                 const nextCustom = typeof remoteCustom === 'string' && HEX_RE.test(remoteCustom)
@@ -209,6 +248,7 @@ export class LofiThemeService {
                 const nextDim = Number.isFinite(remoteDim)
                     ? Math.min(100, Math.max(0, Math.round(remoteDim)))
                     : this.current.dim;
+                const nextLoc = this._parseLocation(remoteLoc) || this.current.location;
                 const sysReduced = typeof window !== 'undefined' && window.matchMedia
                     ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
                     : false;
@@ -224,6 +264,7 @@ export class LofiThemeService {
                     highlight: colors[2],
                     scene: nextScene,
                     weather: nextWeather,
+                    location: nextLoc,
                     dim: nextDim,
                     reducedMotion: nextReduced,
                     synced: true,
@@ -231,6 +272,10 @@ export class LofiThemeService {
                     user: headerUser || this.current.user,
                 });
                 this._saveLocalState();
+
+                if (nextWeather === 'live' && nextLoc) {
+                    this._fetchLiveWeather(nextLoc);
+                }
             },
             error: (err) => {
                 const status = err?.status;
@@ -260,8 +305,9 @@ export class LofiThemeService {
     }
 
     /**
-     * Returns ordered fallback base URLs for the current scene (most specific variant -> plain signature).
-     * Mirrors home-lofi/lib/settings.js dayVariant + sceneBase.
+     * Returns ordered fallback base URLs for the current scene (most specific variant -> safe fallbacks).
+     * Mirrors home-lofi/lib/settings.js dayVariant + sceneBase, plus fallbacks for weather-only scenes
+     * (like ho-chi-minh-city which lives under day/clear/, clear/, rain/, city/ rather than root).
      */
     getSceneCandidates(state: LofiState = this.current): string[] {
         if (!state?.scenesUrl || !state?.scene) {
@@ -269,11 +315,17 @@ export class LofiThemeService {
         }
         const url = state.scenesUrl.replace(/\/$/, '');
         const scene = state.scene;
-        const hour = new Date().getHours();
-        const isDay = LOFI_DAY_SCENES.has(scene) && hour >= 6 && hour < 18;
-        const mode = state.weather && state.weather !== 'live' && state.weather !== 'signature'
-            ? state.weather
-            : 'signature';
+        const nowHour = new Date().getHours();
+        const isDay = LOFI_DAY_SCENES.has(scene) && (
+            state.isDay !== null ? state.isDay : (nowHour >= 6 && nowHour < 18)
+        );
+
+        let mode = 'signature';
+        if (state.weather === 'live') {
+            mode = state.liveWeatherMode || 'clear';
+        } else if (state.weather && state.weather !== 'signature') {
+            mode = state.weather;
+        }
 
         const candidates: string[] = [];
         const add = (parts: string[]) => {
@@ -286,13 +338,16 @@ export class LofiThemeService {
         if (isDay && mode !== 'signature') {
             add(['day', mode]);
         }
-        if (isDay) {
-            add(['day']);
-        }
         if (mode !== 'signature') {
             add([mode]);
         }
+        if (isDay) {
+            add(['day']);
+            add(['day', 'clear']);
+        }
         add([]);
+        add(['clear']);
+        add(['city']);
         return candidates;
     }
 
@@ -302,6 +357,65 @@ export class LofiThemeService {
             return '';
         }
         return `${authUrl}/?rd=${encodeURIComponent(window.location.href)}`;
+    }
+
+    private _fetchLiveWeather(loc: LofiLocation): void {
+        const key = `${loc.id}:${Math.floor(Date.now() / (10 * 60 * 1000))}`;
+        if (key === this._lastWeatherFetchKey) {
+            return;
+        }
+        this._lastWeatherFetchKey = key;
+
+        const params = new HttpParams()
+            .set('lat', String(loc.lat))
+            .set('lon', String(loc.lon))
+            .set('tz', loc.tz)
+            .set('id', String(loc.id))
+            .set('name', loc.name || '');
+
+        this._http.get<{ code?: number; isDay?: boolean; sunrise?: number; sunset?: number }>(
+            getBasePath() + '/api/lofi/weather',
+            { params }
+        ).subscribe({
+            next: (wx) => {
+                if (!wx) {
+                    return;
+                }
+                const now = Date.now();
+                let isDay: boolean | null = null;
+                if (Number.isFinite(wx.sunrise) && Number.isFinite(wx.sunset)) {
+                    isDay = now >= wx.sunrise && now < wx.sunset;
+                } else if (typeof wx.isDay === 'boolean') {
+                    isDay = wx.isDay;
+                }
+                const liveWeatherMode = sceneWeatherFromWmo(wx.code);
+                this._patch({ liveWeatherMode, isDay });
+                this._saveLocalState();
+            },
+            error: () => {
+                // Fall back cleanly to clear/signature candidates
+            }
+        });
+    }
+
+    private _parseLocation(v: any): LofiLocation | null {
+        if (!v || typeof v !== 'object') {
+            return null;
+        }
+        if (!Number.isFinite(v.lat) || !Number.isFinite(v.lon) || typeof v.tz !== 'string' || !v.tz) {
+            return null;
+        }
+        const id = Number(v.id);
+        if (!Number.isFinite(id)) {
+            return null;
+        }
+        return {
+            id,
+            name: typeof v.name === 'string' ? v.name : '',
+            lat: v.lat,
+            lon: v.lon,
+            tz: v.tz,
+        };
     }
 
     private _validThemeKey(v: any): v is LofiThemeKey {
@@ -334,6 +448,8 @@ export class LofiThemeService {
         scenesUrl: string;
         scene: string;
         weather: string;
+        liveWeatherMode: string;
+        location: LofiLocation | null;
         dim: number;
         reducedMotion: boolean;
     } {
@@ -347,6 +463,8 @@ export class LofiThemeService {
                     scenesUrl: typeof parsed?.scenesUrl === 'string' ? parsed.scenesUrl : '',
                     scene: typeof parsed?.scene === 'string' && SCENE_ID_RE.test(parsed.scene) ? parsed.scene : 'london',
                     weather: typeof parsed?.weather === 'string' && VALID_WEATHER.has(parsed.weather) ? parsed.weather : 'signature',
+                    liveWeatherMode: typeof parsed?.liveWeatherMode === 'string' ? parsed.liveWeatherMode : 'clear',
+                    location: this._parseLocation(parsed?.location),
                     dim: Number.isFinite(parsed?.dim) ? Math.min(100, Math.max(0, Math.round(parsed.dim))) : 50,
                     reducedMotion: parsed?.reducedMotion === true,
                 };
@@ -354,7 +472,17 @@ export class LofiThemeService {
         } catch {
             // ignore storage errors
         }
-        return { theme: 'sunset', custom: '#ff8a5c', scenesUrl: '', scene: 'london', weather: 'signature', dim: 50, reducedMotion: false };
+        return {
+            theme: 'sunset',
+            custom: '#ff8a5c',
+            scenesUrl: '',
+            scene: 'london',
+            weather: 'signature',
+            liveWeatherMode: 'clear',
+            location: null,
+            dim: 50,
+            reducedMotion: false,
+        };
     }
 
     private _saveLocalState(): void {
@@ -366,6 +494,8 @@ export class LofiThemeService {
                 scenesUrl: s.scenesUrl,
                 scene: s.scene,
                 weather: s.weather,
+                liveWeatherMode: s.liveWeatherMode,
+                location: s.location,
                 dim: s.dim,
                 reducedMotion: s.reducedMotion,
             }));

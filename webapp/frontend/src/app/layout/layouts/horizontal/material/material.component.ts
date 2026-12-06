@@ -140,6 +140,19 @@ export class MaterialLayoutComponent implements OnInit, OnDestroy
     onScenePosterLoad(): void
     {
         this.scenePosterLoaded = true;
+        this._reloadVideoElement();
+    }
+
+    onSceneVideoCanPlay(): void
+    {
+        const vid = this.sceneVideoRef?.nativeElement;
+        if (vid && vid.paused) {
+            vid.muted = true;
+            const p = vid.play();
+            if (p && typeof p.catch === 'function') {
+                p.catch(() => {});
+            }
+        }
     }
 
     onSceneVideoPlaying(): void
@@ -171,7 +184,7 @@ export class MaterialLayoutComponent implements OnInit, OnDestroy
 
     private _syncSceneMedia(state: LofiState): void
     {
-        const key = `${state.scenesUrl}|${state.scene}|${state.weather}|${state.reducedMotion}`;
+        const key = `${state.scenesUrl}|${state.scene}|${state.weather}|${state.liveWeatherMode}|${state.isDay}|${state.reducedMotion}`;
         if (key === this._lastSceneKey) {
             return;
         }
@@ -183,7 +196,6 @@ export class MaterialLayoutComponent implements OnInit, OnDestroy
             this.activeSceneBase = nextBase;
             this.scenePosterLoaded = false;
             this.sceneVideoReady = false;
-            this._reloadVideoElement();
         }
     }
 
