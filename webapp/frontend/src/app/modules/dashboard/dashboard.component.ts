@@ -35,6 +35,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
 {
     summaryData: { [key: string]: DeviceSummaryModel };
     ioData: { [key: string]: DeviceIOModel } = {};
+    selectedIOKey = '';
     hostGroups: { [hostId: string]: string[] } = {}
     temperatureOptions: ApexOptions;
     ioChartOptions: ApexOptions;
@@ -195,7 +196,7 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                 continue
             }
 
-            const deviceName = DeviceTitlePipe.deviceTitleWithFallback(deviceSummary.device, this.config.dashboard_display)
+            const deviceName = this._shortDeviceLabel(deviceSummary);
 
             const deviceSeriesMetadata = {
                 name: deviceName,
@@ -238,26 +239,57 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                         enabled: false
                     }
                 },
-                fontFamily: 'inherit',
-                foreColor : 'inherit',
+                fontFamily: 'Space Mono, monospace',
+                foreColor : '#b4b4cc',
                 width     : '100%',
                 height    : '100%',
                 type      : 'area',
-                sparkline : {
-                    enabled: true
+                toolbar   : {
+                    show: false
+                },
+                zoom      : {
+                    enabled: false
+                }
+            },
+            dataLabels: {
+                enabled: false
+            },
+            grid   : {
+                borderColor    : 'rgba(255, 255, 255, 0.07)',
+                strokeDashArray: 4,
+                padding        : {
+                    left  : 8,
+                    right : 12,
+                    top   : 0,
+                    bottom: 0
+                }
+            },
+            legend : {
+                show    : true,
+                position: 'top',
+                horizontalAlign: 'right',
+                fontSize: '12px',
+                labels  : {
+                    colors: '#e2e2f0'
                 }
             },
             colors : [
                 this.lofiState?.primary || '#ff8a5c',
                 this.lofiState?.highlight || '#fce38a',
-                this.lofiState?.secondary || '#e56b6f',
                 '#5eead4',
+                this.lofiState?.secondary || '#e56b6f',
                 '#b69cff',
                 '#5cc8ff'
             ],
             fill   : {
-                opacity: 0.35,
-                type   : 'gradient'
+                opacity: 0.22,
+                type   : 'gradient',
+                gradient: {
+                    shadeIntensity: 1,
+                    opacityFrom   : 0.35,
+                    opacityTo     : 0.04,
+                    stops         : [0, 100]
+                }
             },
             series : this._deviceDataTemperatureSeries(),
             stroke : {
@@ -269,46 +301,177 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                 shared: true,
                 intersect: false,
                 x    : {
-                    format: 'MMM dd, yyyy HH:mm:ss'
+                    format: 'MMM dd, HH:mm'
                 },
                 y    : {
-
                     formatter: (value) => {
-                        return TemperaturePipe.formatTemperature(value, this.config.temperature_unit, true) as string;
+                        return value != null
+                            ? TemperaturePipe.formatTemperature(value, this.config.temperature_unit, true) as string
+                            : '--';
                     }
                 }
             },
             xaxis: {
                 type: 'datetime',
+                axisBorder: { show: false },
+                axisTicks : { show: false },
                 labels: {
-                    datetimeUTC: false
+                    datetimeUTC: false,
+                    style: { colors: '#9e9eb8', fontSize: '11px' }
+                }
+            },
+            yaxis: {
+                labels: {
+                    style: { colors: '#9e9eb8', fontSize: '11px' },
+                    formatter: (value) => {
+                        return value != null
+                            ? TemperaturePipe.formatTemperature(Math.round(value), this.config.temperature_unit, true) as string
+                            : '';
+                    }
                 }
             }
         };
     }
 
-    private _deviceDataIOSeries(): any[] {
-        const series = [];
-        if (!this.summaryData || !this.config) {
-            return series;
+    private _shortDeviceLabel(deviceSummary: DeviceSummaryModel): string {
+        const d = deviceSummary?.device;
+        if (!d) {
+            return 'Drive';
         }
-        for (const scrutiny_uuid in this.summaryData) {
-            const deviceSummary = this.summaryData[scrutiny_uuid];
-            const devIO = this.ioData[scrutiny_uuid];
-            if (!devIO || !devIO.history || !devIO.history.length) {
+        const hostPrefix = d.host_id ? `${d.host_id} · ` : '';
+        if (d.friendly_name) {
+            return `${hostPrefix}${d.friendly_name}`;
+        }
+        const dev = d.device_name || 'disk';
+        const proto = d.device_protocol ? ` (${d.device_protocol})` : '';
+        return `${hostPrefix}${dev}${proto}`;
+    }
+
+    ioDeviceTabs(): { key: string; label: string; sub: string; active: boolean }[] {
+        if (!this.summaryData) {
+            return [];
+        }
+        const tabs: { key: string; label: string; sub: string; active: boolean }[] = [];
+        for (const uuid of Object.keys(this.summaryData)) {
+            const summary = this.summaryData[uuid];
+            const devIO = this.ioData[uuid];
+            if (!summary || !this.isDeviceVisible(summary) || !devIO?.history?.length) {
                 continue;
             }
-            const deviceName = DeviceTitlePipe.deviceTitleWithFallback(deviceSummary.device, this.config.dashboard_display);
-            series.push({
-                name: `${deviceName} Read`,
-                data: devIO.history.map(s => ({ x: new Date(s.timestamp), y: s.read_bytes_per_sec }))
-            });
-            series.push({
-                name: `${deviceName} Write`,
-                data: devIO.history.map(s => ({ x: new Date(s.timestamp), y: s.write_bytes_per_sec }))
+            const cur = devIO.current;
+            const totalBps = (cur?.read_bytes_per_sec || 0) + (cur?.write_bytes_per_sec || 0);
+            tabs.push({
+                key: uuid,
+                label: this._shortDeviceLabel(summary),
+                sub: TransferRatePipe.formatRate(totalBps, this.config?.file_size_si_units ?? true, 1),
+                active: totalBps > 0
             });
         }
-        return series;
+        tabs.sort((a, b) => a.label.localeCompare(b.label));
+        return tabs;
+    }
+
+    selectIOKey(key: string): void {
+        if (this.selectedIOKey === key) {
+            return;
+        }
+        this.selectedIOKey = key;
+        this._updateIOChart();
+        this._cdr.markForCheck();
+    }
+
+    selectedIOCurrent(): { read: number; write: number; readIops: number; writeIops: number; util: number } | null {
+        const tabs = this.ioDeviceTabs();
+        if (!tabs.length) {
+            return null;
+        }
+        this._ensureSelectedIOKey(tabs);
+        if (this.selectedIOKey === 'all') {
+            let read = 0, write = 0, readIops = 0, writeIops = 0, util = 0;
+            for (const t of tabs) {
+                const c = this.ioData[t.key]?.current;
+                if (!c) { continue; }
+                read += c.read_bytes_per_sec || 0;
+                write += c.write_bytes_per_sec || 0;
+                readIops += c.read_iops || 0;
+                writeIops += c.write_iops || 0;
+                if ((c.utilization_pct || 0) > util) { util = c.utilization_pct || 0; }
+            }
+            return { read, write, readIops, writeIops, util };
+        }
+        const c = this.ioData[this.selectedIOKey]?.current;
+        if (!c) {
+            return null;
+        }
+        return {
+            read: c.read_bytes_per_sec || 0,
+            write: c.write_bytes_per_sec || 0,
+            readIops: c.read_iops || 0,
+            writeIops: c.write_iops || 0,
+            util: c.utilization_pct || 0,
+        };
+    }
+
+    private _ensureSelectedIOKey(tabs: { key: string; active: boolean }[]): void {
+        if (this.selectedIOKey === 'all') {
+            return;
+        }
+        if (this.selectedIOKey && tabs.some(t => t.key === this.selectedIOKey)) {
+            return;
+        }
+        const preferred = tabs.find(t => t.active) || tabs[0];
+        this.selectedIOKey = preferred ? preferred.key : '';
+    }
+
+    private _deviceDataIOSeries(): any[] {
+        const tabs = this.ioDeviceTabs();
+        if (!tabs.length) {
+            return [];
+        }
+        this._ensureSelectedIOKey(tabs);
+
+        if (this.selectedIOKey === 'all') {
+            const histories = tabs
+                .map(t => this.ioData[t.key]?.history || [])
+                .filter(h => h.length > 0);
+            if (!histories.length) {
+                return [];
+            }
+            const minLen = Math.min(...histories.map(h => h.length));
+            const readPoints = [];
+            const writePoints = [];
+            for (let i = 0; i < minLen; i++) {
+                let rSum = 0;
+                let wSum = 0;
+                const ts = new Date(histories[0][histories[0].length - minLen + i].timestamp);
+                for (const h of histories) {
+                    const s = h[h.length - minLen + i];
+                    rSum += s.read_bytes_per_sec || 0;
+                    wSum += s.write_bytes_per_sec || 0;
+                }
+                readPoints.push({ x: ts, y: Math.round(rSum) });
+                writePoints.push({ x: ts, y: Math.round(wSum) });
+            }
+            return [
+                { name: 'Read', data: readPoints },
+                { name: 'Write', data: writePoints }
+            ];
+        }
+
+        const devIO = this.ioData[this.selectedIOKey];
+        if (!devIO?.history?.length) {
+            return [];
+        }
+        return [
+            {
+                name: 'Read',
+                data: devIO.history.map(s => ({ x: new Date(s.timestamp), y: s.read_bytes_per_sec }))
+            },
+            {
+                name: 'Write',
+                data: devIO.history.map(s => ({ x: new Date(s.timestamp), y: s.write_bytes_per_sec }))
+            }
+        ];
     }
 
     private _updateIOChart(): void {
@@ -325,31 +488,58 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
                 animations: {
                     enabled: false
                 },
-                fontFamily: 'inherit',
-                foreColor: 'inherit',
+                fontFamily: 'Space Mono, monospace',
+                foreColor: '#b4b4cc',
                 width: '100%',
                 height: '100%',
                 type: 'area',
-                sparkline: {
-                    enabled: true
+                toolbar: {
+                    show: false
+                },
+                zoom: {
+                    enabled: false
+                }
+            },
+            dataLabels: {
+                enabled: false
+            },
+            grid: {
+                borderColor: 'rgba(255, 255, 255, 0.07)',
+                strokeDashArray: 4,
+                padding: {
+                    left: 8,
+                    right: 12,
+                    top: 0,
+                    bottom: 0
+                }
+            },
+            legend: {
+                show: true,
+                position: 'top',
+                horizontalAlign: 'right',
+                fontSize: '12px',
+                labels: {
+                    colors: '#e2e2f0'
                 }
             },
             colors: [
                 this.lofiState?.highlight || '#fce38a',
-                this.lofiState?.primary || '#ff8a5c',
-                '#5eead4',
-                this.lofiState?.secondary || '#e56b6f',
-                '#b69cff',
-                '#5cc8ff'
+                this.lofiState?.primary || '#ff8a5c'
             ],
             fill: {
-                opacity: 0.32,
-                type: 'gradient'
+                opacity: 0.25,
+                type: 'gradient',
+                gradient: {
+                    shadeIntensity: 1,
+                    opacityFrom: 0.38,
+                    opacityTo: 0.04,
+                    stops: [0, 100]
+                }
             },
             series: series,
             stroke: {
-                curve: this.config?.line_stroke || 'smooth',
-                width: 2
+                curve: 'smooth',
+                width: 2.2
             },
             tooltip: {
                 theme: 'dark',
@@ -366,8 +556,19 @@ export class DashboardComponent implements OnInit, AfterViewInit, OnDestroy
             },
             xaxis: {
                 type: 'datetime',
+                axisBorder: { show: false },
+                axisTicks: { show: false },
                 labels: {
-                    datetimeUTC: false
+                    datetimeUTC: false,
+                    format: 'HH:mm:ss',
+                    style: { colors: '#9e9eb8', fontSize: '11px' }
+                }
+            },
+            yaxis: {
+                min: 0,
+                labels: {
+                    style: { colors: '#9e9eb8', fontSize: '11px' },
+                    formatter: (value) => TransferRatePipe.formatRate(value, this.config?.file_size_si_units ?? true, 1)
                 }
             }
         };

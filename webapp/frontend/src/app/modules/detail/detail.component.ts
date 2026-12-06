@@ -538,13 +538,38 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
                 animations: {
                     enabled: false
                 },
-                fontFamily: 'inherit',
-                foreColor: 'inherit',
+                fontFamily: 'Space Mono, monospace',
+                foreColor: '#b4b4cc',
                 width: '100%',
-                height: 200,
+                height: 230,
                 type: 'area',
-                sparkline: {
-                    enabled: true
+                toolbar: {
+                    show: false
+                },
+                zoom: {
+                    enabled: false
+                }
+            },
+            dataLabels: {
+                enabled: false
+            },
+            grid: {
+                borderColor: 'rgba(255, 255, 255, 0.07)',
+                strokeDashArray: 4,
+                padding: {
+                    left: 8,
+                    right: 12,
+                    top: 0,
+                    bottom: 0
+                }
+            },
+            legend: {
+                show: true,
+                position: 'top',
+                horizontalAlign: 'right',
+                fontSize: '12px',
+                labels: {
+                    colors: '#e2e2f0'
                 }
             },
             colors: [
@@ -552,13 +577,19 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
                 this.lofiState?.primary || '#ff8a5c'
             ],
             fill: {
-                opacity: 0.35,
-                type: 'gradient'
+                opacity: 0.25,
+                type: 'gradient',
+                gradient: {
+                    shadeIntensity: 1,
+                    opacityFrom: 0.38,
+                    opacityTo: 0.04,
+                    stops: [0, 100]
+                }
             },
             series: series,
             stroke: {
-                curve: this.config?.line_stroke || 'smooth',
-                width: 2
+                curve: 'smooth',
+                width: 2.2
             },
             tooltip: {
                 theme: 'dark',
@@ -573,8 +604,19 @@ export class DetailComponent implements OnInit, AfterViewInit, OnDestroy {
             },
             xaxis: {
                 type: 'datetime',
+                axisBorder: { show: false },
+                axisTicks: { show: false },
                 labels: {
-                    datetimeUTC: false
+                    datetimeUTC: false,
+                    format: 'HH:mm:ss',
+                    style: { colors: '#9e9eb8', fontSize: '11px' }
+                }
+            },
+            yaxis: {
+                min: 0,
+                labels: {
+                    style: { colors: '#9e9eb8', fontSize: '11px' },
+                    formatter: (value) => TransferRatePipe.formatRate(value, this.config?.file_size_si_units ?? true, 1)
                 }
             }
         };

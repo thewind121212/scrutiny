@@ -217,6 +217,12 @@ body.lofi-app ::selection {
     color: var(--color-lofi-base);
 }
 
+.lofi-pill.lofi-pill-sm {
+    height: 30px;
+    padding: 0 0.72rem;
+    font-size: 0.76rem;
+}
+
 .lofi-badge {
     display: inline-flex;
     align-items: center;
@@ -436,15 +442,50 @@ body.lofi-app {
     }
 
     .apexcharts-tooltip.apexcharts-theme-dark {
-        background: rgba(26, 26, 46, 0.94) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+        background: rgba(13, 13, 28, 0.96) !important;
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        border-radius: 0.8rem !important;
+        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65) !important;
         font-family: var(--font-lofi-mono) !important;
+        color: #f4f4ff !important;
+        padding-bottom: 4px;
     }
 
     .apexcharts-tooltip.apexcharts-theme-dark .apexcharts-tooltip-title {
-        background: rgba(42, 42, 74, 0.85) !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        background: rgba(42, 42, 74, 0.92) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
         color: var(--color-lofi-highlight) !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        padding: 6px 11px !important;
+    }
+
+    .apexcharts-tooltip.apexcharts-theme-dark .apexcharts-tooltip-series-group {
+        padding: 4px 11px !important;
+    }
+
+    .apexcharts-tooltip.apexcharts-theme-dark .apexcharts-tooltip-text {
+        font-family: var(--font-lofi-mono) !important;
+        font-size: 12.5px !important;
+        color: #f4f4ff !important;
+    }
+
+    .apexcharts-tooltip.apexcharts-theme-dark .apexcharts-tooltip-text-y-label {
+        color: #c2c2db !important;
+    }
+
+    .apexcharts-tooltip.apexcharts-theme-dark .apexcharts-tooltip-text-y-value {
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        margin-left: 6px !important;
+    }
+
+    .apexcharts-xaxistooltip.apexcharts-theme-dark {
+        background: rgba(13, 13, 28, 0.96) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        color: var(--color-lofi-highlight) !important;
+        font-family: var(--font-lofi-mono) !important;
+        font-size: 11px !important;
     }
 }

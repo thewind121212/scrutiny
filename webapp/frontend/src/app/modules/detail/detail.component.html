@@ -164,15 +164,19 @@
                         <span>{{ liveIOPaused ? 'Paused' : 'Live' }}</span>
                     </button>
                 </div>
-                <div class="w-full px-2 pb-2" style="height: 200px;">
+                <div class="w-full px-3 pb-3" style="height: 240px;">
                     <apx-chart #deviceIOChart *ngIf="ioChartOptions" class="w-full h-full"
                                [chart]="ioChartOptions.chart"
                                [colors]="ioChartOptions.colors"
+                               [dataLabels]="ioChartOptions.dataLabels"
                                [fill]="ioChartOptions.fill"
+                               [grid]="ioChartOptions.grid"
+                               [legend]="ioChartOptions.legend"
                                [series]="ioChartOptions.series"
                                [stroke]="ioChartOptions.stroke"
                                [tooltip]="ioChartOptions.tooltip"
-                               [xaxis]="ioChartOptions.xaxis"></apx-chart>
+                               [xaxis]="ioChartOptions.xaxis"
+                               [yaxis]="ioChartOptions.yaxis"></apx-chart>
                 </div>
             </div>
 

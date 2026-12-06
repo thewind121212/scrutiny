@@ -49,18 +49,29 @@
         </div>
 
         <!-- Live Disk I/O Chart Card -->
-        <div *ngIf="hasIOData()" class="flex flex-auto w-full p-2 mt-2" style="min-height: 280px;">
+        <div *ngIf="hasIOData()" class="flex flex-auto w-full p-2 mt-2">
             <div class="lofi-glass-panel flex flex-col flex-auto overflow-hidden">
-                <div class="flex items-center justify-between p-5 pb-2">
+                <div class="flex flex-wrap items-center justify-between gap-3 p-5 pb-3">
                     <div class="flex flex-col">
                         <div class="flex items-center gap-2">
                             <span class="lofi-dot" [class.lofi-dot-live]="!liveIOPaused" [style.background]="liveIOPaused ? '#8b8b9f' : null"></span>
                             <span class="font-semibold text-white tracking-wide uppercase text-sm">Live Disk I/O</span>
                         </div>
-                        <div class="text-xs lofi-muted lofi-mono mt-1">
-                            Real-time read &amp; write throughput per device · 2s window
+                        <div *ngIf="selectedIOCurrent() as cur" class="flex flex-wrap items-center gap-3 text-xs lofi-mono mt-1">
+                            <span>
+                                <i class="fa-solid fa-arrow-down lofi-highlight mr-1" aria-hidden="true"></i>
+                                <strong class="lofi-highlight">{{ cur.read | transferRate:config.file_size_si_units }}</strong>
+                                <span class="lofi-muted"> ({{ cur.readIops | number:'1.0-0' }} IOPS)</span>
+                            </span>
+                            <span>
+                                <i class="fa-solid fa-arrow-up lofi-accent mr-1" aria-hidden="true"></i>
+                                <strong class="lofi-accent">{{ cur.write | transferRate:config.file_size_si_units }}</strong>
+                                <span class="lofi-muted"> ({{ cur.writeIops | number:'1.0-0' }} IOPS)</span>
+                            </span>
+                            <span class="lofi-muted">Busy: <strong class="text-white">{{ cur.util | number:'1.0-1' }}%</strong></span>
                         </div>
                     </div>
+
                     <button type="button"
                             class="lofi-pill"
                             [class.lofi-pill-active]="!liveIOPaused"
@@ -69,21 +80,47 @@
                         <span>{{ liveIOPaused ? 'Paused' : 'Live' }}</span>
                     </button>
                 </div>
-                <div class="flex flex-col flex-auto px-2 pb-2" style="height: 200px;">
+
+                <!-- Per-Drive Selector Pills -->
+                <div class="flex flex-wrap items-center gap-2 px-5 pb-3">
+                    <button *ngFor="let tab of ioDeviceTabs()"
+                            type="button"
+                            class="lofi-pill lofi-pill-sm"
+                            [class.lofi-pill-active]="selectedIOKey === tab.key"
+                            (click)="selectIOKey(tab.key)">
+                        <span class="lofi-dot"
+                              [style.background]="selectedIOKey === tab.key ? 'var(--color-lofi-base)' : (tab.active ? 'var(--color-lofi-primary)' : '#6b6b84')"></span>
+                        <span>{{ tab.label }}</span>
+                        <span class="lofi-mono" style="opacity: 0.78; font-size: 0.7rem;">{{ tab.sub }}</span>
+                    </button>
+                    <button *ngIf="ioDeviceTabs().length > 1"
+                            type="button"
+                            class="lofi-pill lofi-pill-sm"
+                            [class.lofi-pill-active]="selectedIOKey === 'all'"
+                            (click)="selectIOKey('all')">
+                        <span>All (Total)</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-col flex-auto px-3 pb-3" style="height: 250px;">
                     <apx-chart #ioChart *ngIf="ioChartOptions" class="flex-auto w-full h-full"
                                [chart]="ioChartOptions.chart"
                                [colors]="ioChartOptions.colors"
+                               [dataLabels]="ioChartOptions.dataLabels"
                                [fill]="ioChartOptions.fill"
+                               [grid]="ioChartOptions.grid"
+                               [legend]="ioChartOptions.legend"
                                [series]="ioChartOptions.series"
                                [stroke]="ioChartOptions.stroke"
                                [tooltip]="ioChartOptions.tooltip"
-                               [xaxis]="ioChartOptions.xaxis"></apx-chart>
+                               [xaxis]="ioChartOptions.xaxis"
+                               [yaxis]="ioChartOptions.yaxis"></apx-chart>
                 </div>
             </div>
         </div>
 
         <!-- Drive Temperatures Card -->
-        <div class="flex flex-auto w-full p-2 mt-2" style="min-height: 270px;">
+        <div class="flex flex-auto w-full p-2 mt-2">
             <div class="lofi-glass-panel flex flex-col flex-auto overflow-hidden">
                 <div class="flex items-center justify-between p-5 pb-2">
                     <div class="flex flex-col">
@@ -111,15 +148,19 @@
                         </mat-menu>
                     </div>
                 </div>
-                <div class="flex flex-col flex-auto px-2 pb-2" style="height: 195px;">
+                <div class="flex flex-col flex-auto px-3 pb-3" style="height: 240px;">
                     <apx-chart #tempChart *ngIf="temperatureOptions" class="flex-auto w-full h-full"
                                [chart]="temperatureOptions.chart"
                                [colors]="temperatureOptions.colors"
+                               [dataLabels]="temperatureOptions.dataLabels"
                                [fill]="temperatureOptions.fill"
+                               [grid]="temperatureOptions.grid"
+                               [legend]="temperatureOptions.legend"
                                [series]="temperatureOptions.series"
                                [stroke]="temperatureOptions.stroke"
                                [tooltip]="temperatureOptions.tooltip"
-                               [xaxis]="temperatureOptions.xaxis"></apx-chart>
+                               [xaxis]="temperatureOptions.xaxis"
+                               [yaxis]="temperatureOptions.yaxis"></apx-chart>
                 </div>
             </div>
         </div>
