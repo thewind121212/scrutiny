@@ -30,7 +30,7 @@ func (ae *AppEngine) Setup(logger *logrus.Entry) *gin.Engine {
 	r.Use(middleware.RepositoryMiddleware(deviceRepo))
 	r.Use(middleware.ConfigMiddleware(ae.Config))
 	missedUploadTracker := notify.NewMissedUploadTracker(logger, ae.Config, deviceRepo)
-	diskIOCollector := diskio.NewCollector()
+	diskIOCollector := diskio.NewCollectorFromEnv()
 	diskIOCollector.Start()
 	r.Use(func(c *gin.Context) {
 		c.Set("MISSED_UPLOAD_TRACKER", missedUploadTracker)

@@ -2,8 +2,10 @@ package diskio
 
 import (
 	"bufio"
+	"encoding/json"
 	"io"
 	"math"
+	"net/http"
 	"os"
 	"regexp"
 	"sort"
@@ -20,58 +22,97 @@ const (
 	defaultProcDiskStatsPath = "/proc/diskstats"
 	defaultSampleInterval    = 2 * time.Second
 	defaultMaxHistory        = 180 // 6 minutes at 2s intervals
+	defaultRemoteTimeout     = 1500 * time.Millisecond
+	defaultStaleAfter        = 15 * time.Second
 )
 
 var nvmeControllerRegex = regexp.MustCompile(`^nvme\d+$`)
 
+// RemoteAgent defines a remote host exposing raw Linux /proc/diskstats over HTTP (e.g. home-lofi host-agent).
+type RemoteAgent struct {
+	HostID string `json:"host_id"`
+	Name   string `json:"name,omitempty"` // fallback alias if host_id is omitted
+	URL    string `json:"url"`
+	User   string `json:"user,omitempty"`
+	Token  string `json:"token,omitempty"`
+}
+
 // RawCounters holds raw cumulative counters parsed from a single /proc/diskstats line.
 type RawCounters struct {
-	Name           string
-	ReadsCompleted uint64
-	SectorsRead    uint64
+	Name            string
+	ReadsCompleted  uint64
+	SectorsRead     uint64
 	WritesCompleted uint64
-	SectorsWritten uint64
-	IOTimeMs       uint64
+	SectorsWritten  uint64
+	IOTimeMs        uint64
 }
 
 // Sample represents instantaneous disk I/O metrics for one sampling interval.
 type Sample struct {
-	Timestamp       time.Time `json:"timestamp"`
-	ReadBytesPerSec float64   `json:"read_bytes_per_sec"`
-	WriteBytesPerSec float64  `json:"write_bytes_per_sec"`
-	ReadIOPS        float64   `json:"read_iops"`
-	WriteIOPS       float64   `json:"write_iops"`
-	UtilizationPct  float64   `json:"utilization_pct"`
-	TotalReadBytes  uint64    `json:"total_read_bytes"`
-	TotalWriteBytes uint64    `json:"total_write_bytes"`
+	Timestamp        time.Time `json:"timestamp"`
+	ReadBytesPerSec  float64   `json:"read_bytes_per_sec"`
+	WriteBytesPerSec float64   `json:"write_bytes_per_sec"`
+	ReadIOPS         float64   `json:"read_iops"`
+	WriteIOPS        float64   `json:"write_iops"`
+	UtilizationPct   float64   `json:"utilization_pct"`
+	TotalReadBytes   uint64    `json:"total_read_bytes"`
+	TotalWriteBytes  uint64    `json:"total_write_bytes"`
 }
 
 // DeviceIO holds current metrics and recent history for a Scrutiny device.
 type DeviceIO struct {
+	HostID       string   `json:"host_id,omitempty"`
 	DeviceName   string   `json:"device_name"`
 	BlockDevices []string `json:"block_devices"`
 	Current      *Sample  `json:"current"`
 	History      []Sample `json:"history"`
 }
 
-// Collector periodically samples /proc/diskstats and retains an in-memory ring buffer.
-type Collector struct {
-	procPath   string
-	interval   time.Duration
-	maxHistory int
-
-	mu           sync.RWMutex
+type hostState struct {
 	prevCounters map[string]RawCounters
 	prevTime     time.Time
+	lastSuccess  time.Time
 	history      map[string][]Sample
+}
+
+func newHostState() *hostState {
+	return &hostState{
+		prevCounters: make(map[string]RawCounters),
+		history:      make(map[string][]Sample),
+	}
+}
+
+// Collector periodically samples local /proc/diskstats and optional remote host agents,
+// keeping per-host in-memory ring buffers.
+type Collector struct {
+	procPath    string
+	localHostID string
+	remoteAgents []RemoteAgent
+	interval    time.Duration
+	maxHistory  int
+	staleAfter  time.Duration
+	httpClient  *http.Client
+
+	mu    sync.RWMutex
+	hosts map[string]*hostState
 
 	stopOnce sync.Once
 	stopCh   chan struct{}
 }
 
-// NewCollector creates a Collector with sensible defaults for /proc/diskstats.
+// NewCollector creates a local-only Collector with sensible defaults for /proc/diskstats.
 func NewCollector() *Collector {
 	return NewCollectorWithOptions(defaultProcDiskStatsPath, defaultSampleInterval, defaultMaxHistory)
+}
+
+// NewCollectorFromEnv creates a Collector configured via LOFI_LOCAL_HOST_ID and LOFI_REMOTE_IO_AGENTS.
+func NewCollectorFromEnv() *Collector {
+	c := NewCollector()
+	c.localHostID = normalizeHostKey(os.Getenv("LOFI_LOCAL_HOST_ID"))
+	if raw := strings.TrimSpace(os.Getenv("LOFI_REMOTE_IO_AGENTS")); raw != "" {
+		c.remoteAgents = ParseRemoteAgents(raw)
+	}
+	return c
 }
 
 // NewCollectorWithOptions creates a Collector with custom path, sampling interval, and history cap.
@@ -86,50 +127,92 @@ func NewCollectorWithOptions(procPath string, interval time.Duration, maxHistory
 		maxHistory = defaultMaxHistory
 	}
 	return &Collector{
-		procPath:     procPath,
-		interval:     interval,
-		maxHistory:   maxHistory,
-		prevCounters: make(map[string]RawCounters),
-		history:      make(map[string][]Sample),
-		stopCh:       make(chan struct{}),
+		procPath:   procPath,
+		interval:   interval,
+		maxHistory: maxHistory,
+		staleAfter: defaultStaleAfter,
+		httpClient: &http.Client{Timeout: defaultRemoteTimeout},
+		hosts:      make(map[string]*hostState),
+		stopCh:     make(chan struct{}),
 	}
 }
 
-// Start launches the background sampling goroutine.
-func (c *Collector) Start() {
-	// Capture baseline counters immediately so the first tick produces real deltas.
-	c.sampleOnce(time.Now())
-
-	go func() {
-		// Take one fast initial sample after 500ms so newly started servers have live numbers right away.
-		initDelay := 500 * time.Millisecond
-		if c.interval < initDelay {
-			initDelay = c.interval
+// ParseRemoteAgents parses a JSON array of RemoteAgent definitions, dropping invalid entries.
+func ParseRemoteAgents(raw string) []RemoteAgent {
+	var parsed []RemoteAgent
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		return nil
+	}
+	var valid []RemoteAgent
+	for _, a := range parsed {
+		hostID := normalizeHostKey(a.HostID)
+		if hostID == "" {
+			hostID = normalizeHostKey(a.Name)
 		}
-		initTimer := time.NewTimer(initDelay)
-		select {
-		case <-c.stopCh:
-			initTimer.Stop()
-			return
-		case t := <-initTimer.C:
-			c.sampleOnce(t)
+		url := strings.TrimSpace(a.URL)
+		if hostID == "" || (!strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://")) {
+			continue
 		}
-
-		ticker := time.NewTicker(c.interval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-c.stopCh:
-				return
-			case t := <-ticker.C:
-				c.sampleOnce(t)
-			}
+		user := strings.TrimSpace(a.User)
+		if user == "" {
+			user = "home"
 		}
-	}()
+		valid = append(valid, RemoteAgent{
+			HostID: hostID,
+			URL:    url,
+			User:   user,
+			Token:  a.Token,
+		})
+	}
+	return valid
 }
 
-// Stop halts the background sampling goroutine.
+// Start launches the local sampling goroutine and one poller goroutine per configured remote agent.
+func (c *Collector) Start() {
+	// Capture local baseline immediately.
+	c.sampleLocalOnce(time.Now())
+
+	go c.runLoop(func(t time.Time) {
+		c.sampleLocalOnce(t)
+	})
+
+	for _, agent := range c.remoteAgents {
+		ag := agent
+		c.sampleRemoteOnce(ag, time.Now())
+		go c.runLoop(func(t time.Time) {
+			c.sampleRemoteOnce(ag, t)
+		})
+	}
+}
+
+func (c *Collector) runLoop(fn func(time.Time)) {
+	initDelay := 500 * time.Millisecond
+	if c.interval < initDelay {
+		initDelay = c.interval
+	}
+	initTimer := time.NewTimer(initDelay)
+	select {
+	case <-c.stopCh:
+		initTimer.Stop()
+		return
+	case t := <-initTimer.C:
+		fn(t)
+	}
+
+	ticker := time.NewTicker(c.interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-c.stopCh:
+			return
+		case t := <-ticker.C:
+			fn(t)
+		}
+	}
+}
+
+// Stop halts all background sampling goroutines.
 func (c *Collector) Stop() {
 	c.stopOnce.Do(func() {
 		close(c.stopCh)
@@ -170,7 +253,7 @@ func ParseDiskStats(r io.Reader) (map[string]RawCounters, error) {
 	return result, nil
 }
 
-func (c *Collector) sampleOnce(now time.Time) {
+func (c *Collector) sampleLocalOnce(now time.Time) {
 	f, err := os.Open(c.procPath)
 	if err != nil {
 		return
@@ -181,19 +264,55 @@ func (c *Collector) sampleOnce(now time.Time) {
 	if err != nil {
 		return
 	}
-	c.recordCounters(counters, now)
+	c.recordCountersForHost("", counters, now)
 }
 
+func (c *Collector) sampleRemoteOnce(agent RemoteAgent, now time.Time) {
+	req, err := http.NewRequest(http.MethodGet, agent.URL, nil)
+	if err != nil {
+		return
+	}
+	if agent.Token != "" {
+		req.SetBasicAuth(agent.User, agent.Token)
+	}
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return
+	}
+	counters, err := ParseDiskStats(io.LimitReader(resp.Body, 512*1024))
+	if err != nil || len(counters) == 0 {
+		return
+	}
+	c.recordCountersForHost(agent.HostID, counters, now)
+}
+
+// recordCounters records counters into the local host bucket (kept for convenience in tests).
 func (c *Collector) recordCounters(counters map[string]RawCounters, now time.Time) {
+	c.recordCountersForHost("", counters, now)
+}
+
+func (c *Collector) recordCountersForHost(hostKey string, counters map[string]RawCounters, now time.Time) {
+	key := normalizeHostKey(hostKey)
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if !c.prevTime.IsZero() {
-		elapsedSec := now.Sub(c.prevTime).Seconds()
+	hs, ok := c.hosts[key]
+	if !ok {
+		hs = newHostState()
+		c.hosts[key] = hs
+	}
+
+	if !hs.prevTime.IsZero() {
+		elapsedSec := now.Sub(hs.prevTime).Seconds()
 		elapsedMs := elapsedSec * 1000.0
 		if elapsedSec > 0 {
 			for name, curr := range counters {
-				prev, ok := c.prevCounters[name]
+				prev, ok := hs.prevCounters[name]
 				if !ok {
 					continue
 				}
@@ -222,37 +341,62 @@ func (c *Collector) recordCounters(counters map[string]RawCounters, now time.Tim
 					TotalWriteBytes:  curr.SectorsWritten * sectorSizeBytes,
 				}
 
-				hist := append(c.history[name], sample)
+				hist := append(hs.history[name], sample)
 				if len(hist) > c.maxHistory {
 					hist = hist[len(hist)-c.maxHistory:]
 				}
-				c.history[name] = hist
+				hs.history[name] = hist
 			}
 		}
 	}
 
-	c.prevCounters = counters
-	c.prevTime = now
+	hs.prevCounters = counters
+	hs.prevTime = now
+	hs.lastSuccess = now
 }
 
-// GetForDevice returns current and recent I/O samples matching a Scrutiny device name
-// (e.g. "sda" -> ["sda"], or NVMe controller "nvme0" -> ["nvme0n1", ...]).
+// GetForDevice returns current and recent I/O samples for a local device.
 func (c *Collector) GetForDevice(deviceName string) *DeviceIO {
+	return c.GetForHostDevice("", deviceName)
+}
+
+// GetForHostDevice returns current and recent I/O samples strictly scoped to the given hostID.
+// Empty hostID or a hostID matching LOFI_LOCAL_HOST_ID queries the local host bucket.
+func (c *Collector) GetForHostDevice(hostID, deviceName string) *DeviceIO {
 	cleanName := strings.TrimPrefix(strings.TrimSpace(deviceName), "/dev/")
 	if cleanName == "" {
 		return nil
 	}
 
+	normHost := normalizeHostKey(hostID)
+	bucketKey := normHost
+	isRemote := false
+	if normHost == "" || (c.localHostID != "" && normHost == c.localHostID) {
+		bucketKey = ""
+	} else {
+		isRemote = true
+	}
+
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	matched := matchBlockDevices(cleanName, c.history)
+	hs, ok := c.hosts[bucketKey]
+	if !ok || hs == nil {
+		return nil
+	}
+
+	// If a remote host hasn't responded recently, don't serve frozen stale rates.
+	if isRemote && c.staleAfter > 0 && !hs.lastSuccess.IsZero() && time.Since(hs.lastSuccess) > c.staleAfter {
+		return nil
+	}
+
+	matched := matchBlockDevices(cleanName, hs.history)
 	if len(matched) == 0 {
 		return nil
 	}
 
 	if len(matched) == 1 {
-		hist := c.history[matched[0]]
+		hist := hs.history[matched[0]]
 		if len(hist) == 0 {
 			return nil
 		}
@@ -260,6 +404,7 @@ func (c *Collector) GetForDevice(deviceName string) *DeviceIO {
 		copy(histCopy, hist)
 		curr := histCopy[len(histCopy)-1]
 		return &DeviceIO{
+			HostID:       strings.TrimSpace(hostID),
 			DeviceName:   cleanName,
 			BlockDevices: matched,
 			Current:      &curr,
@@ -268,9 +413,9 @@ func (c *Collector) GetForDevice(deviceName string) *DeviceIO {
 	}
 
 	// Multiple namespaces under one NVMe controller: align from the newest sample backward and aggregate.
-	minLen := len(c.history[matched[0]])
+	minLen := len(hs.history[matched[0]])
 	for _, dev := range matched[1:] {
-		if l := len(c.history[dev]); l < minLen {
+		if l := len(hs.history[dev]); l < minLen {
 			minLen = l
 		}
 	}
@@ -282,7 +427,7 @@ func (c *Collector) GetForDevice(deviceName string) *DeviceIO {
 	for i := 0; i < minLen; i++ {
 		var combined Sample
 		for _, dev := range matched {
-			devHist := c.history[dev]
+			devHist := hs.history[dev]
 			s := devHist[len(devHist)-minLen+i]
 			if combined.Timestamp.IsZero() {
 				combined.Timestamp = s.Timestamp
@@ -307,11 +452,16 @@ func (c *Collector) GetForDevice(deviceName string) *DeviceIO {
 
 	curr := agg[len(agg)-1]
 	return &DeviceIO{
+		HostID:       strings.TrimSpace(hostID),
 		DeviceName:   cleanName,
 		BlockDevices: matched,
 		Current:      &curr,
 		History:      agg,
 	}
+}
+
+func normalizeHostKey(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
 }
 
 func matchBlockDevices(deviceName string, history map[string][]Sample) []string {

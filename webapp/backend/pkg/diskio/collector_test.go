@@ -1,7 +1,11 @@
 package diskio
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -74,4 +78,57 @@ func TestCollectorDeltasAndNvmeNamespaceMatching(t *testing.T) {
 	}
 	sdaAfter := c.GetForDevice("sda")
 	require.Len(t, sdaAfter.History, 3)
+}
+
+func TestMultiHostIsolationAndRemotePolling(t *testing.T) {
+	var callCount int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, ok := r.BasicAuth()
+		if !ok || user != "home" || pass != "secret-token-1234" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		n := atomic.AddInt32(&callCount, 1)
+		if n == 1 {
+			fmt.Fprintln(w, " 259       0 nvme0n1 100 0 1000 0 200 0 2000 0 0 100 0 0 0 0 0 0 0")
+		} else {
+			fmt.Fprintln(w, " 259       0 nvme0n1 140 0 5096 0 260 0 10192 0 0 500 0 0 0 0 0 0 0")
+		}
+	}))
+	defer srv.Close()
+
+	agents := ParseRemoteAgents(fmt.Sprintf(`[{"host_id":"razer","url":"%s","token":"secret-token-1234"}]`, srv.URL))
+	require.Len(t, agents, 1)
+	require.Equal(t, "razer", agents[0].HostID)
+	require.Equal(t, "home", agents[0].User)
+
+	c := NewCollectorWithOptions("/nonexistent", 2*time.Second, 10)
+	c.localHostID = "lenovo"
+
+	now := time.Now()
+	// Local host (lenovo) has nvme0 with tiny traffic
+	c.recordCountersForHost("", map[string]RawCounters{
+		"nvme0n1": {Name: "nvme0n1", ReadsCompleted: 10, SectorsRead: 100, WritesCompleted: 10, SectorsWritten: 100, IOTimeMs: 10},
+	}, now.Add(-2*time.Second))
+	c.recordCountersForHost("", map[string]RawCounters{
+		"nvme0n1": {Name: "nvme0n1", ReadsCompleted: 12, SectorsRead: 104, WritesCompleted: 12, SectorsWritten: 104, IOTimeMs: 20},
+	}, now)
+
+	// Remote host (razer) polls over HTTP basic auth
+	c.sampleRemoteOnce(agents[0], now.Add(-2*time.Second))
+	c.sampleRemoteOnce(agents[0], now)
+
+	localIO := c.GetForHostDevice("lenovo", "nvme0")
+	require.NotNil(t, localIO)
+	require.InDelta(t, 1024.0, localIO.Current.ReadBytesPerSec, 0.01)
+
+	razerIO := c.GetForHostDevice("razer", "nvme0")
+	require.NotNil(t, razerIO)
+	require.Equal(t, "razer", razerIO.HostID)
+	require.Equal(t, []string{"nvme0n1"}, razerIO.BlockDevices)
+	require.InDelta(t, 1048576.0, razerIO.Current.ReadBytesPerSec, 0.01)
+	require.InDelta(t, 2097152.0, razerIO.Current.WriteBytesPerSec, 0.01)
+
+	// Unknown remote host must NOT receive local Lenovo stats
+	require.Nil(t, c.GetForHostDevice("other-host", "nvme0"))
 }

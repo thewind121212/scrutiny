@@ -34,7 +34,7 @@ func GetDevicesSummaryIO(c *gin.Context) {
 
 	result := make(map[string]*diskio.DeviceIO, len(devices))
 	for _, dev := range devices {
-		if stats := ioCollector.GetForDevice(dev.DeviceName); stats != nil {
+		if stats := ioCollector.GetForHostDevice(dev.HostId, dev.DeviceName); stats != nil {
 			result[dev.ScrutinyUUID.String()] = stats
 		}
 	}
@@ -68,7 +68,7 @@ func GetDeviceIO(c *gin.Context) {
 	ioCollector, ok := collector.(*diskio.Collector)
 	var stats *diskio.DeviceIO
 	if ok && ioCollector != nil {
-		stats = ioCollector.GetForDevice(device.DeviceName)
+		stats = ioCollector.GetForHostDevice(device.HostId, device.DeviceName)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
